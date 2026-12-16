@@ -320,8 +320,9 @@ namespace Landis.Extension.Succession.Density
             string InitialCommunitiesTXTFile = GetParameter(Names.InitialCommunities).Value;
             string InitialCommunitiesMapFile = GetParameter(Names.InitialCommunitiesMap).Value;
             string InitialSnagCommunitiesTXTFile = GetParameter(Names.SnagInitialCommunities).Value;
+            string InitialSnagCommunitiesMapFile = GetParameter(Names.SnagInitialCommunitiesMap).Value;
             InitializeSites(InitialCommunitiesTXTFile, InitialCommunitiesMapFile, ModelCore);
-            InitializeSnagSites(InitialSnagCommunitiesTXTFile, InitialCommunitiesMapFile, ModelCore);
+            InitializeSnagSites(InitialSnagCommunitiesTXTFile, InitialSnagCommunitiesMapFile, ModelCore);
 
             SeedingAlgorithms SeedAlgorithm = (SeedingAlgorithms)Enum.Parse(typeof(SeedingAlgorithms), parameters["SeedingAlgorithm"].Value);
 
