@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Landis.Library.Establishment</RootNamespace>
+    <AssemblyName>Landis.Library.Establishment-v1</AssemblyName>
+    <AssemblyTitle>Landis.Library.Establishment-v1</AssemblyTitle>
+    <AssemblyVersion>1.0.0</AssemblyVersion>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0</FileVersion>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <Authors>LANDIS-II Foundation</Authors>
+    <Company>LANDIS-II Foundation</Company>
+    <Copyright>Landis-II-Foundation</Copyright>
+    <Description>Climate- and soil-based species establishment probability (adapted from NECN Succession), with its input layers (species parameters, soil maps) and a monthly soil water model.</Description>
+    <PackageTags>LANDIS-II;Landis;Library;Establishment;Succession</PackageTags>
+	<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+		<OutputPath>..\..\Core-Model-v7_fork\Tool-Console\src\bin\extensions</OutputPath>
+	</PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same LANDIS-II v7 core versions as Density-Succession -->
+    <PackageReference Include="Landis.Core" Version="2.0.0" />
+    <PackageReference Include="Landis.SpatialModeling" Version="2.0.1" />
+  </ItemGroup>
+
+</Project>

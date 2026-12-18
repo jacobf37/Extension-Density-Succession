@@ -1,0 +1,26 @@
+LandisData  "Establishment Parameters"
+
+>> Example input file for Landis.Library.Establishment (EstablishmentMethod Climate).
+>> The species values below are ILLUSTRATIVE ONLY. Replace them with calibrated values.
+
+ProbEstablishAdjust     1.0     >> multiplies the final establishment probability
+WaterLossFactor1        1.0     >> optional, scales canopy interception (default 1.0)
+WaterLossFactor2        1.0     >> optional, scales bare-soil evaporation (default 1.0)
+
+>> Soil maps (one value per cell). Relative paths are resolved from the scenario folder,
+>> then from this file's folder.
+SoilDepthMap            soil_depth.img          >> cm
+SoilFieldCapacityMap    field_capacity.img      >> volumetric fraction (0-1)
+SoilWiltingPointMap     wilting_point.img       >> volumetric fraction (0-1), < field capacity
+SoilDrainMap            soil_drain.img          >> 0 (poorly drained) - 1 (well drained)
+StormFlowFractionMap    storm_flow.img          >> 0-1
+BaseFlowFractionMap     base_flow.img           >> 0-1
+>> SlopeMap             slope.img               >> optional, degrees (give with AspectMap)
+>> AspectMap            aspect.img              >> optional, degrees from north
+
+SpeciesParameters
+>> MaxDrought: fraction of the growing season that may be dry days.
+>> MinSoilDrain, CWDBegin, CWDMax are optional (default 0). CWD limit is off when either CWD value is 0.
+>> Species   GDDMin  GDDMax  MinJanTemp  MaxDrought  MinSoilDrain  CWDBegin  CWDMax
+   querrubr  1100    4571    -17         0.24        0             0         0
+   pinubank  280     2290    -30         0.30        0             0         0

@@ -277,6 +277,7 @@ namespace Landis.Extension.Succession.Density
 
             EcoregionData.Initialize();
             Library.DensityCohorts.SiteVars.Initialize();
+            InitializeDeadBiomass();
             Landis.Library.DensityCohorts.MetadataHandler.InitializeMetadata(Timestep, "Density_Mortality_Log.csv", true);
             string DynamicEcoregionFile = ((Parameter<string>)GetParameter(Names.DynamicEcoregionFile)).Value;
             DynamicEcoregions.Initialize(DynamicEcoregionFile, false);
@@ -302,6 +303,11 @@ namespace Landis.Extension.Succession.Density
             InitializeClimateLibrary();
 
             EstablishmentProbability.Initialize(Timestep);
+            InitializeEstablishmentMethod();
+            InitializeDiameterGrowth();
+            Parameter<string> mortalityFile;
+            if (TryGetParameter(Names.MortalityInputFile, out mortalityFile))
+                FvsMortalityInputFile.Initialize(PlugIn.ModelCore, mortalityFile.Value);
 
             // Initialize Reproduction routines:
             Reproduction.SufficientResources = SufficientResources;
@@ -323,6 +329,14 @@ namespace Landis.Extension.Succession.Density
             string InitialSnagCommunitiesMapFile = GetParameter(Names.SnagInitialCommunitiesMap).Value;
             InitializeSites(InitialCommunitiesTXTFile, InitialCommunitiesMapFile, ModelCore);
             InitializeSnagSites(InitialSnagCommunitiesTXTFile, InitialSnagCommunitiesMapFile, ModelCore);
+            InitializeDeadBiomassSites();
+
+            // Run year 0 of the soil water model so establishment has dry days and CWD before the first timestep
+            if (ClimateEstablishment.Enabled)
+            {
+                foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
+                    ClimateEstablishment.RunYears(site, 0, 1, ClimateEstablishment.StandingBiomass(sitecohorts[site]));
+            }
 
             SeedingAlgorithms SeedAlgorithm = (SeedingAlgorithms)Enum.Parse(typeof(SeedingAlgorithms), parameters["SeedingAlgorithm"].Value);
 
@@ -368,6 +382,117 @@ namespace Landis.Extension.Succession.Density
             Library.DensityCohorts.SiteVars.InitializeSnags();
             if (UsingClimateLibrary)
             { ModelCore.RegisterSiteVar(sitePET, "Succession.PET"); }
+
+            if (DeadBiomass.Enabled)
+            {
+                DeadBiomassLog.Initialize();
+                DeadBiomassLog.Write(ModelCore.CurrentTime, sitesnagcohorts);
+            }
+        }
+
+        /// <summary>
+        /// Reads the optional dead biomass parameters.  Without them, the
+        /// litter, FWD and CWD pools stay at zero and snags carry no biomass.
+        /// </summary>
+        private void InitializeDeadBiomass()
+        {
+            Parameter<string> deadBiomassFile;
+            if (!TryGetParameter(Names.DeadBiomassParameters, out deadBiomassFile))
+                return;
+
+            ModelCore.UI.WriteLine("   Loading dead biomass parameters from file \"{0}\" ...", deadBiomassFile.Value);
+            DeadBiomassParser parser = new DeadBiomassParser(SnagSpecies, ModelCore.Species,
+                                                             Landis.Library.DensityCohorts.SpeciesParameters.biomass_util.BiomassNum);
+            DeadBiomass.Initialize(Load<DeadBiomassParameters>(deadBiomassFile.Value, parser));
+        }
+
+        /// <summary>
+        /// Sets each site's starting litter, FWD and CWD pools from the
+        /// optional initial dead biomass communities file and map.  Without
+        /// them, the pools start at zero.
+        /// </summary>
+        private void InitializeDeadBiomassSites()
+        {
+            Parameter<string> communitiesFile, mapFile;
+            bool haveFile = TryGetParameter(Names.DeadBiomassInitialCommunities, out communitiesFile);
+            bool haveMap = TryGetParameter(Names.DeadBiomassInitialCommunitiesMap, out mapFile);
+            if (!haveFile && !haveMap)
+                return;
+            if (haveFile != haveMap)
+                throw new ApplicationException(string.Format("{0} and {1} must be given together",
+                                                             Names.DeadBiomassInitialCommunities, Names.DeadBiomassInitialCommunitiesMap));
+            if (!DeadBiomass.Enabled)
+                throw new ApplicationException(string.Format("{0} needs {1}", Names.DeadBiomassInitialCommunities, Names.DeadBiomassParameters));
+
+            ModelCore.UI.WriteLine("   Loading initial dead biomass from file \"{0}\" ...", communitiesFile.Value);
+            DeadBiomassCommunities communities = Load<DeadBiomassCommunities>(communitiesFile.Value, new DeadBiomassCommunitiesParser());
+
+            ModelCore.UI.WriteLine("   Reading initial dead biomass map \"{0}\" ...", mapFile.Value);
+            IInputRaster<uintPixel> map = ModelCore.OpenRaster<uintPixel>(mapFile.Value);
+            using (map)
+            {
+                uintPixel pixel = map.BufferPixel;
+                foreach (Site site in ModelCore.Landscape.AllSites)
+                {
+                    map.ReadBufferPixel();
+                    uint mapCode = pixel.MapCode.Value;
+                    if (!site.IsActive)
+                        continue;
+
+                    DeadBiomassPools pools;
+                    if (!communities.TryFind(mapCode, out pools))
+                        throw new ApplicationException(string.Format("Unknown map code for initial dead biomass: {0}", mapCode));
+                    DeadBiomass.SetPools((ActiveSite)site, pools);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reads the optional DiameterGrowthInputFile, which turns on dynamic diameter growth.
+        /// Slope and aspect come from the establishment library's SlopeMap and AspectMap when
+        /// EstablishmentMethod is Climate and those maps are given. Must be called after
+        /// InitializeEstablishmentMethod().
+        /// </summary>
+        private void InitializeDiameterGrowth()
+        {
+            Parameter<string> growthFile;
+            if (!TryGetParameter(Names.DiameterGrowthInputFile, out growthFile))
+                return;
+
+            Func<ActiveSite, double[]> slopeAspect = null;
+            if (ClimateEstablishment.Enabled && ClimateEstablishment.Model.Parameters.SlopeMap != null)
+            {
+                var soil = ClimateEstablishment.Model.Soil;
+                slopeAspect = site => new[] { soil[site].Slope, soil[site].Aspect };
+            }
+
+            PlugIn.ModelCore.UI.WriteLine("   Diameter growth: dynamic (ln DDS) model.");
+            DiameterGrowthInputFile.Initialize(PlugIn.ModelCore, growthFile.Value, slopeAspect);
+        }
+
+        /// <summary>
+        /// Reads EstablishmentMethod: Table (default) uses the dynamic ecoregion table,
+        /// and Climate uses Landis.Library.Establishment. Must be called after InitializeClimateLibrary().
+        /// </summary>
+        private void InitializeEstablishmentMethod()
+        {
+            Parameter<string> methodParameter;
+            string method = TryGetParameter(Names.EstablishmentMethod, out methodParameter) ? methodParameter.Value : ClimateEstablishment.TableMethod;
+
+            if (string.Equals(method, ClimateEstablishment.ClimateMethod, StringComparison.OrdinalIgnoreCase))
+            {
+                PlugIn.ModelCore.UI.WriteLine("   Establishment method: Climate (climate and soil-based establishment probability).");
+                ClimateEstablishment.Initialize(GetParameter(Names.EstablishmentInputFile).Value);
+            }
+            else if (string.Equals(method, ClimateEstablishment.TableMethod, StringComparison.OrdinalIgnoreCase))
+            {
+                PlugIn.ModelCore.UI.WriteLine("   Establishment method: Table (dynamic ecoregion establishment probabilities).");
+            }
+            else
+            {
+                throw new System.Exception(string.Format("{0} must be {1} or {2}, not \"{3}\".",
+                    Names.EstablishmentMethod, ClimateEstablishment.TableMethod, ClimateEstablishment.ClimateMethod, method));
+            }
         }
 
         /// <summary>This must be called after EcoregionPnET.Initialize() has been called</summary>
@@ -506,7 +631,7 @@ namespace Landis.Extension.Succession.Density
         {
 
             ModelCore.UI.WriteLine("   Loading initial communities from file \"{0}\" ...", initialSnagCommunitiesText);
-            Landis.Library.SnagCohorts.InitialCommunities.DatasetParser snagParser = new Landis.Library.SnagCohorts.InitialCommunities.DatasetParser(Timestep, SnagSpecies);
+            Landis.Library.SnagCohorts.InitialCommunities.DatasetParser snagParser = new Landis.Library.SnagCohorts.InitialCommunities.DatasetParser(Timestep, SnagSpecies, DeadBiomass.InitialSnagBiomass);
             Landis.Library.SnagCohorts.InitialCommunities.IDataset snagCommunities = Landis.Data.Load<Landis.Library.SnagCohorts.InitialCommunities.IDataset>(initialSnagCommunitiesText, snagParser);
 
             ModelCore.UI.WriteLine("   Reading initial communities map \"{0}\" ...", initialCommunitiesMap);
@@ -529,9 +654,9 @@ namespace Landis.Extension.Succession.Density
 
                     ActiveSite activeSite = (ActiveSite)site;
                     initialSnagCommunity = snagCommunities.Find(mapCode);
-                    if (initialCommunity == null)
+                    if (initialSnagCommunity == null)
                     {
-                        throw new ApplicationException(string.Format("Unknown map code for initial community: {0}", mapCode));
+                        throw new ApplicationException(string.Format("Unknown map code for initial snag community: {0}", mapCode));
                     }
 
                     InitializeSnagSite(activeSite);
@@ -554,9 +679,23 @@ namespace Landis.Extension.Succession.Density
 
             DynamicEcoregions.ChangeDynamicParameters(PlugIn.ModelCore.CurrentTime);
 
+            //  Dead pools decay first, so this timestep's new dead biomass
+            //  (tree deaths and fallen snags) is in the pools undecayed.
+            DeadBiomass.Decay(site, years);
+
+            //  Live-tree litterfall: the rate from the cohorts before and
+            //  after growth (dying trees' foliage is added as they die).
+            double litterfallBefore = DeadBiomass.LitterfallRate(sitecohorts[site]);
             sitecohorts[site].Grow(site, successionTimestep.HasValue);
-            sitesnagcohorts[site].Grow(site, successionTimestep.HasValue);
-           
+            if (DeadBiomass.LitterfallEnabled)
+                DeadBiomass.AddLitterfall(site, litterfallBefore, DeadBiomass.LitterfallRate(sitecohorts[site]), years);
+            SnagBiomass fallenSnagBiomass = sitesnagcohorts[site].Grow(site, successionTimestep.HasValue);
+            if (DeadBiomass.Enabled)
+                DeadBiomass.AddToPools(site, fallenSnagBiomass);
+
+            if (ClimateEstablishment.Enabled)
+                ClimateEstablishment.RunYears(site, PlugIn.ModelCore.CurrentTime, years, ClimateEstablishment.StandingBiomass(sitecohorts[site]));
+
             Date = EndDate;
              
         }
@@ -587,6 +726,9 @@ namespace Landis.Extension.Succession.Density
             } 
             
             base.Run();
+
+            if (DeadBiomass.Enabled)
+                DeadBiomassLog.Write(ModelCore.CurrentTime, sitesnagcohorts);
         }
 
 
@@ -616,7 +758,9 @@ namespace Landis.Extension.Succession.Density
         public bool Establish(ISpecies species, ActiveSite site)
         {
             ISpeciesDensity spc = PlugIn.SpeciesDensity[species];
-            double establishProbability = DynamicEcoregions.EstablishProbability[species, PlugIn.ModelCore.Ecoregion[site]];
+            double establishProbability = ClimateEstablishment.Enabled
+                ? ClimateEstablishment.Probability(species, site)
+                : DynamicEcoregions.EstablishProbability[species, PlugIn.ModelCore.Ecoregion[site]];
             //bool Establish = sitecohorts[site].EstablishmentProbability.HasEstablished(spc);
             return ModelCore.GenerateUniform() < establishProbability;
         }
@@ -699,6 +843,10 @@ namespace Landis.Extension.Succession.Density
         {
             if (PlugIn.ModelCore.CurrentTime <= 0)
                 return 1.0;
+            else if (ClimateEstablishment.Enabled)
+            {
+                return ClimateEstablishment.Probability(species, site);
+            }
             else
             {
                 return DynamicEcoregions.EstablishProbability[species, sitecohorts[site].Ecoregion];
