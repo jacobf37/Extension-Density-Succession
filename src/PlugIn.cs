@@ -59,6 +59,7 @@ namespace Landis.Extension.Succession.Density
         private static ISiteVar<SiteSnagCohorts> sitesnagcohorts;
         private static DateTime StartDate;
         private static Dictionary<ActiveSite, string> SiteOutputNames;
+        private static SeedingAlgorithms seedingAlgorithm;
         //public static ushort IMAX;
         //public static float FTimeStep;
         private static ISiteVar<double> sitePET;
@@ -339,6 +340,7 @@ namespace Landis.Extension.Succession.Density
             }
 
             SeedingAlgorithms SeedAlgorithm = (SeedingAlgorithms)Enum.Parse(typeof(SeedingAlgorithms), parameters["SeedingAlgorithm"].Value);
+            seedingAlgorithm = SeedAlgorithm;
 
             base.Initialize(ModelCore, SeedAlgorithm);
 
@@ -520,7 +522,10 @@ namespace Landis.Extension.Succession.Density
         {
 
             int establishNumber = (int)propBiomass;
-            if (reproductionType == "seed")
+            // Density seeding passes the number of established seedlings in
+            // propBiomass. The other seeding algorithms only say whether the
+            // species established (propBiomass = 1), so keep TotalSeed for them.
+            if (reproductionType == "seed" && seedingAlgorithm != SeedingAlgorithms.DensitySeeding)
             {
                 establishNumber = SpeciesDensity[species].TotalSeed;
             }
@@ -677,7 +682,8 @@ namespace Landis.Extension.Succession.Density
 
             //List<IEcoregionClimateVariables> climate_vars = UsingClimateLibrary ? EcoregionPnET.GetClimateRegionData(ecoregion_pnet, date, EndDate, Climate.Phase.Future_Climate) : EcoregionPnET.GetData(ecoregion_pnet, date, EndDate);
 
-            DynamicEcoregions.ChangeDynamicParameters(PlugIn.ModelCore.CurrentTime);
+            //  DynamicEcoregions.ChangeDynamicParameters is called once per timestep in Run(),
+            //  not here: AgeCohorts runs for every site.
 
             //  Dead pools decay first, so this timestep's new dead biomass
             //  (tree deaths and fallen snags) is in the pools undecayed.
@@ -724,7 +730,10 @@ namespace Landis.Extension.Succession.Density
 
                 EcoregionData.EcoregionDynamicChange(TimestepData);
             } 
-            
+
+            //  Establishment probabilities for this year, once for the whole landscape
+            DynamicEcoregions.ChangeDynamicParameters(ModelCore.CurrentTime);
+
             base.Run();
 
             if (DeadBiomass.Enabled)
