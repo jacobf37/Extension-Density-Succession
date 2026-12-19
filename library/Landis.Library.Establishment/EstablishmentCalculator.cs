@@ -71,6 +71,8 @@ namespace Landis.Library.Establishment
 
             if (maxDrought < dryDays)
                 return 0.0;
+            if (maxDrought <= 0.0)
+                return 0.0;   // no drought tolerance and no dry days: avoid 0 / 0
 
             return Math.Sqrt((maxDrought - dryDays) / maxDrought);
         }
