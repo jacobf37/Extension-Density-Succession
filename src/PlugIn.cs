@@ -546,6 +546,22 @@ namespace Landis.Extension.Succession.Density
             {
                 establishNumber = (int)Math.Round(SpeciesDensity[species].TotalSeed);
             }
+            //  Resprouting and serotiny: one new tree per stem the disturbance killed (sprout-age
+            //  stems for resprouting, mature stems for serotiny). Reproduction has already rolled
+            //  VegReprodProb (resprout) or the establishment probability (serotiny) once for the
+            //  species on this site, so the expected count is killed stems x that probability.
+            else if (reproductionType == "resprout")
+            {
+                establishNumber = sitecohorts[site].KilledSproutStems(species);
+                if (establishNumber <= 0)
+                    return;
+            }
+            else if (reproductionType == "serotiny")
+            {
+                establishNumber = sitecohorts[site].KilledMatureStems(species);
+                if (establishNumber <= 0)
+                    return;
+            }
 
             Cohort cohort = new Cohort(species, (ushort)Date.Year, (SiteOutputNames.ContainsKey(site)) ? SiteOutputNames[site] : null, establishNumber);
 
@@ -754,6 +770,11 @@ namespace Landis.Extension.Succession.Density
             MortalityLog.Flush();   // disturbance deaths since the last succession step
             base.Run();
             MortalityLog.Flush();
+
+            //  Reproduction has used the stems killed by disturbances since the last step
+            foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
+                if (sitecohorts[site] != null)
+                    sitecohorts[site].ClearDisturbanceKills();
 
             if (DeadBiomass.Enabled)
                 DeadBiomassLog.Write(ModelCore.CurrentTime, sitesnagcohorts);
