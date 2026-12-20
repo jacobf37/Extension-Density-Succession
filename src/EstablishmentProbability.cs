@@ -7,11 +7,8 @@ namespace Landis.Extension.Succession.Density
 {
     public class EstablishmentProbability  : IEstablishmentProbability
     {
-        private LocalOutput establishment_siteoutput;
         private List<ISpeciesDensity> _hasEstablished;
         private Dictionary<ISpeciesDensity, float> _pest;
-        private Dictionary<ISpeciesDensity, float> _fwater;
-        private Dictionary<ISpeciesDensity, float> _frad;
 
         private static int Timestep;
 

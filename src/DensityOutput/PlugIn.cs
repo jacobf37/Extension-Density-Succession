@@ -27,7 +27,6 @@ namespace Landis.Extension.Output.Density
         public static string poolsTemplateToMap;
         private IEnumerable<ISpecies> selectedSpecies;
         private string speciesMapNameTemplate;
-        private IInputParameters parameters;
         private static ICore modelCore;
         private bool makeTable;
         public static MetadataTable<SummaryLog> summaryLog;
@@ -314,6 +313,8 @@ namespace Landis.Extension.Output.Density
 
             foreach (IEcoregion ecoregion in ModelCore.Ecoregions)
             {
+                if (activeSiteCount[ecoregion.Index] == 0)
+                    continue;   // no active cells: averages would be NaN
                 summaryLog.Clear();
                 SummaryLog sl = new SummaryLog();
                 sl.Time = modelCore.CurrentTime;
