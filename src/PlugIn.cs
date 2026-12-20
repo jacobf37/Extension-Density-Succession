@@ -527,7 +527,7 @@ namespace Landis.Extension.Succession.Density
             // species established (propBiomass = 1), so keep TotalSeed for them.
             if (reproductionType == "seed" && seedingAlgorithm != SeedingAlgorithms.DensitySeeding)
             {
-                establishNumber = SpeciesDensity[species].TotalSeed;
+                establishNumber = (int)Math.Round(SpeciesDensity[species].TotalSeed);
             }
 
             Cohort cohort = new Cohort(species, (ushort)Date.Year, (SiteOutputNames.ContainsKey(site)) ? SiteOutputNames[site] : null, establishNumber);
@@ -788,63 +788,58 @@ namespace Landis.Extension.Succession.Density
         }
         //---------------------------------------------------------------------
         /// <summary>
-        /// Determines if a species can establish on a site.
-        /// This is a Delegate method to the succession library.
+        /// Number of seeds a species produces on a site in one succession timestep,
+        /// for the DensitySeeding algorithm (a delegate passed to the succession library).
+        /// TotalSeed is seeds per mature tree per year and may be a decimal (e.g. 0.05).
+        /// The expected count is jittered by 0.95-1.05 and rounded stochastically, so
+        /// small rates still give the right mean.
         /// </summary>
         public int DensitySeeds(ISpecies species, ActiveSite site)
         {
-            int availableSeed = 0;
-            int totalseed_m_timestep = SpeciesDensity[species].TotalSeed * Timestep;
-            if (SpeciesDensity[species].SpType < 0)
-                availableSeed += totalseed_m_timestep; //site.cs Ln 1971
-            else
+            ISpeciesDensity spDensity = SpeciesDensity[species];
+            double seedsPerTreeTimestep = (double)spDensity.TotalSeed * Timestep;
+            if (seedsPerTreeTimestep <= 0.0)
+                return 0;
+
+            double expectedSeeds = 0.0;
+            if (spDensity.SpType < 0)
             {
-                if (SpeciesDensity[species].MaxSeedDist < 0)
+                expectedSeeds = seedsPerTreeTimestep; //site.cs Ln 1971
+            }
+            else if (spDensity.MaxSeedDist < 0)
+            {
+                //  Seeds scale with tree size (wenjuan, mar 30 2011; site.cs Ln 1991)
+                var speciesCohorts = sitecohorts[site][species];
+                if (speciesCohorts != null)
                 {
-                    SiteCohorts mySiteCohorts = sitecohorts[site];
-                    foreach (Cohort cohort in mySiteCohorts[species])
-                    {
-                        double loc_term = Math.Pow(cohort.Diameter / 25.4, 1.605);
-                        //wenjuan changed on mar 30 2011
-                        double double_val = loc_term * cohort.Treenumber * totalseed_m_timestep; //site.cs Ln 1991
-                        availableSeed += (int)double_val;
-                    }
-                }
-                else
-                {
-                    SiteCohorts mySiteCohorts = sitecohorts[site];
-                    int matureTrees = 0;
-                    for (int i = 0; i < mySiteCohorts.AllCohorts.Count; i++)
-                    {
-                        if (mySiteCohorts.AllCohorts[i].Species == species && mySiteCohorts.AllCohorts[i].Age > SpeciesDensity[species].Maturity)
-                        {
-                            matureTrees += mySiteCohorts.AllCohorts[i].Treenumber;
-                        }
-                    }
-                    
-                    //List<Cohort> spCohorts = mySiteCohorts.AllCohorts[species];
-                    //if (mySiteCohorts[species] != null)
-                    //{
-                    //    foreach (Cohort cohort in mySiteCohorts[species])
-                    //    {
-                    //        if (cohort.Age > SpeciesDensity[species].Maturity)
-                    //        {
-                    //            matureTrees += cohort.Treenumber;
-                    //        }
-                    //}
-                    //}
-
-                    int local_tseed = SpeciesDensity[species].TotalSeed;
-
-                    double double_val = matureTrees * totalseed_m_timestep;  //modified from site.cs Ln 2024
-                    availableSeed += (int)double_val;
+                    foreach (Cohort cohort in speciesCohorts)
+                        expectedSeeds += Math.Pow(cohort.Diameter / 25.4, 1.605) * cohort.Treenumber * seedsPerTreeTimestep;
                 }
             }
-            float float_rand = (float)ModelCore.ContinuousUniformDistribution.NextDouble();
-            double double_value = availableSeed * (0.95 + float_rand * 0.1);  //from site.cs Ln 2045
-            availableSeed = (int)double_value;
+            else
+            {
+                //  Seeds from mature trees (modified from site.cs Ln 2024)
+                var allCohorts = sitecohorts[site].AllCohorts;
+                long matureTrees = 0;
+                for (int i = 0; i < allCohorts.Count; i++)
+                {
+                    if (allCohorts[i].Species == species && allCohorts[i].Age >= species.Maturity)
+                        matureTrees += allCohorts[i].Treenumber;
+                }
+                expectedSeeds = matureTrees * seedsPerTreeTimestep;
+            }
 
-            return availableSeed;
+            expectedSeeds *= 0.95 + ModelCore.GenerateUniform() * 0.1;  //from site.cs Ln 2045
+            if (!(expectedSeeds > 0.0))
+                return 0;
+            if (expectedSeeds >= int.MaxValue)
+                return int.MaxValue;
+
+            double whole = Math.Floor(expectedSeeds);
+            int seeds = (int)whole;
+            if (ModelCore.GenerateUniform() < expectedSeeds - whole)
+                seeds++;
+            return seeds;
         }
         //---------------------------------------------------------------------
 
