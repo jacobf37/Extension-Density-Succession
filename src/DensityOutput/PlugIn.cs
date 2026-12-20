@@ -198,9 +198,48 @@ namespace Landis.Extension.Output.Density
                     outputRaster.WriteBufferPixel();
                 }
             }
+
+            //  Site relative density (sum over cohorts of trees/ha x (DBH/25.4)^1.605 / MaxSDI),
+            //  stored as RD x 100. Computed here from the current cohorts, so it includes this
+            //  step's new cohorts; the stored SiteRD is not changed.
+            string rdpath = MakeSpeciesRelativeDensityMapName("AllSpecies");
+            using (IOutputRaster<IntPixel> outputRaster = modelCore.CreateRaster<IntPixel>(rdpath, modelCore.Landscape.Dimensions))
+            {
+                IntPixel pixel = outputRaster.BufferPixel;
+                foreach (Site site in PlugIn.ModelCore.Landscape.AllSites)
+                {
+                    if (site.IsActive)
+                        pixel.MapCode.Value = (int)Math.Round(ComputeSiteRD(SiteVars.Cohorts[site]) * 100);
+                    else
+                        pixel.MapCode.Value = 0;
+
+                    outputRaster.WriteBufferPixel();
+                }
+            }
         }
 
         //---------------------------------------------------------------------
+        //---------------------------------------------------------------------
+
+        private string MakeSpeciesRelativeDensityMapName(string species)
+        {
+            string mapName = "outputs/density/{species}-RelativeDensity-{timestep}.img";
+            return SpeciesMapNames.ReplaceTemplateVars(mapName,
+                                                       species,
+                                                       PlugIn.ModelCore.CurrentTime);
+        }
+
+        private static double ComputeSiteRD(Landis.Library.DensityCohorts.ISiteCohorts cohorts)
+        {
+            double rd = 0;
+            if (cohorts == null)
+                return rd;
+            foreach (Landis.Library.DensityCohorts.ISpeciesCohorts speciesCohorts in cohorts)
+                foreach (Landis.Library.DensityCohorts.ICohort cohort in speciesCohorts)
+                    rd += Landis.Library.DensityCohorts.SiteVars.CohortRD(cohort);
+            return rd;
+        }
+
 
         private string MakeSpeciesTreenumberMapName(string species)
         {

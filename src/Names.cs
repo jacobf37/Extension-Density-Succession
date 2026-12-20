@@ -46,6 +46,7 @@ namespace Landis.Extension.Succession.Density
         public const string EstablishmentInputFile = "EstablishmentInputFile";   // required when EstablishmentMethod is Climate
         public const string DiameterGrowthInputFile = "DiameterGrowthInputFile"; // optional: turns on dynamic (FVS-style) diameter growth
         public const string MortalityInputFile = "MortalityInputFile";           // optional: FVS-style mortality replaces NaturalMortality and self-thinning
+        public const string MortalityLog = "MortalityLog";                       // optional: None, Summary (default) or Cohort
         public const string DeadBiomassParameters = "DeadBiomassParameters";     // optional: turns on litter, FWD and CWD pools
         public const string DeadBiomassInitialCommunities = "DeadBiomassInitialCommunities";        // optional, with the map: starting pools
         public const string DeadBiomassInitialCommunitiesMap = "DeadBiomassInitialCommunitiesMap";

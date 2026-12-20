@@ -279,7 +279,15 @@ namespace Landis.Extension.Succession.Density
             EcoregionData.Initialize();
             Library.DensityCohorts.SiteVars.Initialize();
             InitializeDeadBiomass();
-            Landis.Library.DensityCohorts.MetadataHandler.InitializeMetadata(Timestep, "Density_Mortality_Log.csv", true);
+            //  Mortality output: None, Summary (default; Density_Mortality_Summary.csv) or
+            //  Cohort (one row per cohort, Density_Mortality_Log.csv)
+            MortalityLogMode mortalityLogMode = MortalityLogMode.Summary;
+            Parameter<string> mortalityLogParameter;
+            if (TryGetParameter(Names.MortalityLog, out mortalityLogParameter))
+                mortalityLogMode = MortalityLog.Parse(mortalityLogParameter.Value);
+            Landis.Library.DensityCohorts.MetadataHandler.InitializeMetadata(Timestep, "Density_Mortality_Log.csv", mortalityLogMode == MortalityLogMode.Cohort);
+            MortalityLog.Initialize(mortalityLogMode);
+            PlugIn.ModelCore.UI.WriteLine("   Mortality log: {0}", mortalityLogMode);
             string DynamicEcoregionFile = ((Parameter<string>)GetParameter(Names.DynamicEcoregionFile)).Value;
             DynamicEcoregions.Initialize(DynamicEcoregionFile, false);
             var TimestepData = DynamicEcoregions.EcoRegData[0];
@@ -734,12 +742,20 @@ namespace Landis.Extension.Succession.Density
             //  Establishment probabilities for this year, once for the whole landscape
             DynamicEcoregions.ChangeDynamicParameters(ModelCore.CurrentTime);
 
+            MortalityLog.Flush();   // disturbance deaths since the last succession step
             base.Run();
+            MortalityLog.Flush();
 
             if (DeadBiomass.Enabled)
                 DeadBiomassLog.Write(ModelCore.CurrentTime, sitesnagcohorts);
         }
 
+
+        public override void CleanUp()
+        {
+            MortalityLog.Flush();   // deaths from disturbances after the last succession step
+            base.CleanUp();
+        }
 
         public void AddLittersAndCheckResprouting(object sender, Landis.Library.AgeOnlyCohorts.DeathEventArgs eventArgs)
         {
