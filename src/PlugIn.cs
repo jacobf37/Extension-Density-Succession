@@ -335,6 +335,7 @@ namespace Landis.Extension.Succession.Density
             Reproduction.PlantingEstablish = PlantingEstablish;
             Reproduction.DensitySeeds = DensitySeeds;
             Reproduction.EstablishmentProbability = EstabProbability;
+            Reproduction.SerotinyEstablish = SerotinyEstablish;
 
 
             StartDate = new DateTime(((Parameter<int>)GetParameter(Names.StartYear)).Value, 1, 15);
@@ -535,8 +536,47 @@ namespace Landis.Extension.Succession.Density
             }
         }
 
+        /// <summary>
+        /// Serotiny (a delegate to Reproduction, used in place of Establish): a fire on the site
+        /// releases the canopy seed bank of the species' mature trees there, those the fire killed
+        /// and those that survived. Seed = mature trees x TotalSeed (seeds per tree per year) x
+        /// the succession timestep; each seed establishes with the site's establishment probability
+        /// (with the density cap), so the expected seedlings are seed x p, rounded stochastically.
+        /// The count is kept for AddNewCohort("serotiny"), which Reproduction calls when this is true.
+        /// No dispersal: only the burned site's own trees count.
+        /// </summary>
+        public bool SerotinyEstablish(ISpecies species, ActiveSite site)
+        {
+            pendingSerotinySeedlings = 0;
+            long matureTrees = sitecohorts[site].KilledMatureStems(species);
+            var allCohorts = sitecohorts[site].AllCohorts;
+            for (int i = 0; i < allCohorts.Count; i++)
+                if (allCohorts[i].Species == species && allCohorts[i].Age >= species.Maturity)
+                    matureTrees += allCohorts[i].Treenumber;
+            double seed = matureTrees * (double)SpeciesDensity[species].TotalSeed * Timestep;
+            double expected = seed * SiteEstabProbability(species, site);
+            if (!(expected > 0.0))
+                return false;
+            if (expected >= int.MaxValue)
+                expected = int.MaxValue;
+            double whole = Math.Floor(expected);
+            int seedlings = (int)whole;
+            if (ModelCore.GenerateUniform() < expected - whole)
+                seedlings++;
+            pendingSerotinySeedlings = seedlings;
+            return seedlings > 0;
+        }
+
+        private int pendingSerotinySeedlings;
+
+        //---------------------------------------------------------------------
+
         public void AddNewCohort(ISpecies species, ActiveSite site, string reproductionType, double propBiomass = 1.0)
         {
+
+            //  Serotinous species never establish from dispersed seed
+            if (reproductionType == "seed" && species.PostFireRegeneration == PostFireRegeneration.Serotiny)
+                return;
 
             int establishNumber = (int)propBiomass;
             // Density seeding passes the number of established seedlings in
@@ -546,10 +586,10 @@ namespace Landis.Extension.Succession.Density
             {
                 establishNumber = (int)Math.Round(SpeciesDensity[species].TotalSeed);
             }
-            //  Resprouting and serotiny: one new tree per stem the disturbance killed (sprout-age
-            //  stems for resprouting, mature stems for serotiny). Reproduction has already rolled
-            //  VegReprodProb (resprout) or the establishment probability (serotiny) once for the
-            //  species on this site, so the expected count is killed stems x that probability.
+            //  Resprouting: one new tree per sprout-age stem the disturbances killed. Serotiny: the
+            //  seedlings SerotinyEstablish drew from the burned site's canopy seed bank. Reproduction
+            //  has already rolled VegReprodProb once for a resprouting species on this site; serotiny
+            //  applies the establishment probability per seed, in SerotinyEstablish only.
             else if (reproductionType == "resprout")
             {
                 establishNumber = sitecohorts[site].KilledSproutStems(species);
@@ -558,7 +598,8 @@ namespace Landis.Extension.Succession.Density
             }
             else if (reproductionType == "serotiny")
             {
-                establishNumber = sitecohorts[site].KilledMatureStems(species);
+                establishNumber = pendingSerotinySeedlings;   // from SerotinyEstablish, just before
+                pendingSerotinySeedlings = 0;
                 if (establishNumber <= 0)
                     return;
             }
@@ -812,6 +853,9 @@ namespace Landis.Extension.Succession.Density
 
         public bool Establish(ISpecies species, ActiveSite site)
         {
+            //  Serotinous species regenerate only from fire-released seed (SerotinyEstablish)
+            if (species.PostFireRegeneration == PostFireRegeneration.Serotiny)
+                return false;
             ISpeciesDensity spc = PlugIn.SpeciesDensity[species];
             double establishProbability = ClimateEstablishment.Enabled
                 ? ClimateEstablishment.Probability(species, site)
@@ -890,7 +934,20 @@ namespace Landis.Extension.Succession.Density
         }
         //---------------------------------------------------------------------
 
+        /// <summary>
+        /// Establishment probability for seed arriving by dispersal (DensitySeeding and the
+        /// demographic algorithm): 0 for serotinous species, which establish only from seed
+        /// released by fire on burned sites.
+        /// </summary>
         public double EstabProbability(ISpecies species, ActiveSite site)
+        {
+            if (species.PostFireRegeneration == PostFireRegeneration.Serotiny)
+                return 0.0;
+            return SiteEstabProbability(species, site);
+        }
+
+        /// <summary>Establishment probability at a site, with the density cap.</summary>
+        private double SiteEstabProbability(ISpecies species, ActiveSite site)
         {
             double probability;
             if (PlugIn.ModelCore.CurrentTime <= 0)
