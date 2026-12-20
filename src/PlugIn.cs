@@ -287,6 +287,15 @@ namespace Landis.Extension.Succession.Density
                 mortalityLogMode = MortalityLog.Parse(mortalityLogParameter.Value);
             Landis.Library.DensityCohorts.MetadataHandler.InitializeMetadata(Timestep, "Density_Mortality_Log.csv", mortalityLogMode == MortalityLogMode.Cohort);
             MortalityLog.Initialize(mortalityLogMode);
+
+            //  Establishment density cap: Off, or GSO3toGSO4 (default): establishment probability
+            //  falls linearly from 1 at the ecoregion's GSO3 to 0 at GSO4 (seeding and serotiny;
+            //  not planting or resprouting)
+            EstablishmentDensityCap.Mode = EstablishmentDensityCapMode.GSO3toGSO4;
+            Parameter<string> densityCapParameter;
+            if (TryGetParameter(Names.EstablishmentDensityCap, out densityCapParameter))
+                EstablishmentDensityCap.Mode = EstablishmentDensityCap.Parse(densityCapParameter.Value);
+            PlugIn.ModelCore.UI.WriteLine("   Establishment density cap: {0}", EstablishmentDensityCap.Mode);
             PlugIn.ModelCore.UI.WriteLine("   Mortality log: {0}", mortalityLogMode);
             string DynamicEcoregionFile = ((Parameter<string>)GetParameter(Names.DynamicEcoregionFile)).Value;
             DynamicEcoregions.Initialize(DynamicEcoregionFile, false);
@@ -787,6 +796,7 @@ namespace Landis.Extension.Succession.Density
                 ? ClimateEstablishment.Probability(species, site)
                 : DynamicEcoregions.EstablishProbability[species, PlugIn.ModelCore.Ecoregion[site]];
             //bool Establish = sitecohorts[site].EstablishmentProbability.HasEstablished(spc);
+            establishProbability *= EstablishmentDensityCap.Factor(sitecohorts[site]);
             return ModelCore.GenerateUniform() < establishProbability;
         }
 
@@ -861,16 +871,14 @@ namespace Landis.Extension.Succession.Density
 
         public double EstabProbability(ISpecies species, ActiveSite site)
         {
+            double probability;
             if (PlugIn.ModelCore.CurrentTime <= 0)
-                return 1.0;
+                probability = 1.0;
             else if (ClimateEstablishment.Enabled)
-            {
-                return ClimateEstablishment.Probability(species, site);
-            }
+                probability = ClimateEstablishment.Probability(species, site);
             else
-            {
-                return DynamicEcoregions.EstablishProbability[species, sitecohorts[site].Ecoregion];
-            }
+                probability = DynamicEcoregions.EstablishProbability[species, sitecohorts[site].Ecoregion];
+            return probability * EstablishmentDensityCap.Factor(sitecohorts[site]);
         }
 
         public T Load<T>(string path,
