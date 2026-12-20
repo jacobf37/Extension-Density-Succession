@@ -396,7 +396,10 @@ namespace Landis.Extension.Succession.Density
                 Landis.Library.DensityCohorts.SiteVars.TotalSiteFineFuels(sitecohorts[site]);
             }
             ModelCore.RegisterSiteVar(DensityCohorts, "Succession.DensityCohorts");
-            //ModelCore.RegisterSiteVar(biomassCohorts, "Succession.BiomassCohorts");
+            //  Extensions that expect biomass cohorts (Biomass Harvest, Output Biomass, ...) read
+            //  the density cohorts through this one site variable, built against either
+            //  BiomassCohorts-v3 or -v4.
+            ModelCore.RegisterSiteVar(new Landis.Library.DensityCohorts.BiomassCohortsSiteVar(DensityCohorts), "Succession.BiomassCohorts");
             ModelCore.RegisterSiteVar(AgeCohortSiteVar, "Succession.AgeCohorts");
             ModelCore.RegisterSiteVar(SnagCohorts, "Succession.SnagCohorts");
             Library.DensityCohorts.SiteVars.InitializeSnags();
