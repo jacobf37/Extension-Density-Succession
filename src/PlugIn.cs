@@ -296,6 +296,29 @@ namespace Landis.Extension.Succession.Density
             if (TryGetParameter(Names.EstablishmentDensityCap, out densityCapParameter))
                 EstablishmentDensityCap.Mode = EstablishmentDensityCap.Parse(densityCapParameter.Value);
             PlugIn.ModelCore.UI.WriteLine("   Establishment density cap: {0}", EstablishmentDensityCap.Mode);
+
+            //  Establishment order: groups separated by commas block the later groups on a site;
+            //  mechanisms joined by colons may co-occur. Without the parameter, the standard order
+            //  (planting, serotiny, resprout, seed, each blocking the rest) is kept.
+            Reproduction.EstablishmentOrder = null;
+            Parameter<string> establishmentSourceParameter;
+            if (TryGetParameter(Names.EstablishmentSource, out establishmentSourceParameter))
+            {
+                EstablishmentOrder order;
+                try
+                {
+                    order = EstablishmentOrder.Parse(establishmentSourceParameter.Value);
+                }
+                catch (FormatException e)
+                {
+                    throw new InputValueException(establishmentSourceParameter.Value, e.Message);
+                }
+                Reproduction.EstablishmentOrder = order;
+                PlugIn.ModelCore.UI.WriteLine("   Establishment order: {0}", order);
+                foreach (EstablishmentSource added in order.Added)
+                    PlugIn.ModelCore.UI.WriteLine("   Warning: EstablishmentSource leaves out {0}; it keeps its default place: {1}",
+                                                  EstablishmentOrder.Name(added), order);
+            }
             PlugIn.ModelCore.UI.WriteLine("   Mortality log: {0}", mortalityLogMode);
             string DynamicEcoregionFile = ((Parameter<string>)GetParameter(Names.DynamicEcoregionFile)).Value;
             DynamicEcoregions.Initialize(DynamicEcoregionFile, false);
