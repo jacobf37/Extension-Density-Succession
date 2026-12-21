@@ -24,7 +24,6 @@ namespace Landis.Extension.Succession.Density
         public const string FolResp = "FolResp(gC_m2_mo)";
         public const string water = "water(mm)";
         public const string Leakage = "Leakage(mm)";
-        public const string PressureHead = "PressureHead(mm)";
         public const string SnowPack = "SnowPack(mm)";
         public const string LAI = "LAI(m2)";  
         public const string MaintResp = "MaintenanceRespiration(gC_mo)";                      

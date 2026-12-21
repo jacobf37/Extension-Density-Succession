@@ -40,17 +40,6 @@
     <None Remove="lib\**" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Compile Remove="ClimateRegionPnETVariables.cs" />
-    <Compile Remove="EcoregionClimateVariables.cs" />
-    <Compile Remove="Hydrology.cs" />
-    <Compile Remove="IEcoregionClimateVariables.cs" />
-    <Compile Remove="IHydrology.cs" />
-    <Compile Remove="PressureHeadSaxton_Rawls.cs" />
-    <Compile Remove="SpeciesPnETVariables.cs" />
-    <Compile Remove="WaterStressTable.cs" />
-  </ItemGroup>
-
   <!-- LANDIS-II v8. Support libraries from a clone of LANDIS-II-Foundation/Support-Library-Dlls-v8
        next to this repo; the Density Cohort, Snag Cohort and Succession (v10) libraries are the
        local builds in the v8 console's extensions folder. -->
