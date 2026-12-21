@@ -2,10 +2,10 @@
 
   <PropertyGroup>
     <RootNamespace>Landis.Extension.Succession.Density</RootNamespace>
-    <AssemblyName>Landis.Extension.Succession.Density-v2</AssemblyName>
-    <AssemblyTitle>Landis.Extension.Succession.Density-v2</AssemblyTitle>
+    <AssemblyName>Landis.Extension.Succession.Density-v3</AssemblyName>
+    <AssemblyTitle>Landis.Extension.Succession.Density-v3</AssemblyTitle>
     <AssemblyCopyright>Landis-II-Foundation</AssemblyCopyright>
-    <AssemblyVersion>2.0</AssemblyVersion>
+    <AssemblyVersion>3.0</AssemblyVersion>
 	<TargetFramework>netstandard2.0</TargetFramework>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <RepositoryUrl>https://github.com/LANDIS-II-Foundation/Extension-Density-Succession</RepositoryUrl>
@@ -16,11 +16,11 @@
     <Authors>Jacob Fraser, Brian Miranda</Authors>
     <Product>Landis.Extension.Succession.Density</Product>
     <Copyright>Landis-II-Foundation</Copyright>
-    <Version>2.0</Version>
+    <Version>3.0</Version>
     <PackageTags>LANDIS-II;Landis;Extension;Succession;Density</PackageTags>
     <Description></Description>
-    <PackageReleaseNotes>.NET Standard 2.0 update</PackageReleaseNotes>
-    <FileVersion>2.0</FileVersion>
+    <PackageReleaseNotes>v3.0: dynamic diameter growth, FVS-style mortality, climate establishment, density seeding rewrite, corrections that change results. See deploy/docs.</PackageReleaseNotes>
+    <FileVersion>3.0</FileVersion>
     <Company>USDA Forest Service</Company>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!--<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>-->

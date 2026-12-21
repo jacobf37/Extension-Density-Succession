@@ -57,7 +57,7 @@ namespace Landis.Extension.Succession.Density
         public static ICore ModelCore;
         private static ISiteVar<SiteCohorts> sitecohorts;
         private static ISiteVar<SiteSnagCohorts> sitesnagcohorts;
-        private static DateTime StartDate;
+        internal static DateTime StartDate;
         private static Dictionary<ActiveSite, string> SiteOutputNames;
         private static SeedingAlgorithms seedingAlgorithm;
         //public static ushort IMAX;
@@ -322,9 +322,7 @@ namespace Landis.Extension.Succession.Density
             PlugIn.ModelCore.UI.WriteLine("   Mortality log: {0}", mortalityLogMode);
             string DynamicEcoregionFile = ((Parameter<string>)GetParameter(Names.DynamicEcoregionFile)).Value;
             DynamicEcoregions.Initialize(DynamicEcoregionFile, false);
-            var TimestepData = DynamicEcoregions.EcoRegData[0];
-
-            EcoregionData.EcoregionDynamicChange(TimestepData);
+            DynamicEcoregions.ApplyThresholdsThrough(0);  // Year 0 growing space thresholds
 
             string DynamicInputFile = ((Parameter<string>)GetParameter(Names.DynamicInputFile)).Value;
             DynamicInputs.Initialize(DynamicInputFile, false);
@@ -346,6 +344,7 @@ namespace Landis.Extension.Succession.Density
             EstablishmentProbability.Initialize(Timestep);
             InitializeEstablishmentMethod();
             InitializeDiameterGrowth();
+            ClimateGrowthLink.Initialize();   // climate multiplier on diameter growth, if the growth file has ClimateCoefficients
             Parameter<string> mortalityFile;
             if (TryGetParameter(Names.MortalityInputFile, out mortalityFile))
                 FvsMortalityInputFile.Initialize(PlugIn.ModelCore, mortalityFile.Value);
@@ -824,17 +823,16 @@ namespace Landis.Extension.Succession.Density
                 }
             }
                 //FIXME --- JSF --- Better way to check dynamic parameters?
-            if (isSuccessionTimestep && DynamicEcoregions.EcoRegData.ContainsKey(ModelCore.CurrentTime))
-            {
-                Landis.Library.DensityCohorts.IDynamicEcoregionRecord[] TimestepData = (Landis.Library.DensityCohorts.IDynamicEcoregionRecord[])DynamicEcoregions.EcoRegData[ModelCore.CurrentTime];
-
-                EcoregionData.EcoregionDynamicChange(TimestepData);
-            } 
-
-            //  Establishment probabilities for this year, once for the whole landscape
+            //  Growing space thresholds and establishment probabilities for this year, once for
+            //  the whole landscape: the latest year in each dynamic file at or before now, with
+            //  rows a year leaves out kept from earlier years
+            if (isSuccessionTimestep)
+                DynamicEcoregions.ApplyThresholdsThrough(ModelCore.CurrentTime);
             DynamicEcoregions.ChangeDynamicParameters(ModelCore.CurrentTime);
 
             MortalityLog.Flush();   // disturbance deaths since the last succession step
+            if (isSuccessionTimestep)
+                ClimateGrowthLink.Update(ModelCore.CurrentTime, Timestep);   // climate multiplier for this step's growth
             base.Run();
             MortalityLog.Flush();
 
