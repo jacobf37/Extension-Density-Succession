@@ -84,32 +84,22 @@ namespace Landis.Extension.Succession.Density
             return byEcoregion[ecoregion.Index];
         }
 
-        // Year 0 uses spin-up climate, like ClimateRegionData.SetSingleAnnualClimate. After the last year of
-        // future climate data, the last year is reused.
-        private static AnnualClimate_Monthly LookupClimate(int year, IEcoregion ecoregion)
+        // Simulation year t uses the climate library's future climate for year t (v8: 1-based);
+        // year 0 uses year 1. After the last year of future climate data, the last year is reused.
+        private static AnnualClimate LookupClimate(int year, IEcoregion ecoregion)
         {
-            var future = Climate.Future_MonthlyData;
-            int firstYear = future.Keys.Min();
-            int actualYear = firstYear + year;
-
-            if (year == 0 && Climate.Spinup_MonthlyData != null && Climate.Spinup_MonthlyData.ContainsKey(actualYear))
-                return Climate.Spinup_MonthlyData[actualYear][ecoregion.Index];
-
-            if (!future.ContainsKey(actualYear))
-                actualYear = Math.Min(Math.Max(actualYear, firstYear), future.Keys.Max());
-
-            return future[actualYear][ecoregion.Index];
+            return ClimateRegionData.FutureYear(ecoregion, year);
         }
 
-        private static AnnualWeather Convert(AnnualClimate_Monthly climate)
+        private static AnnualWeather Convert(AnnualClimate climate)
         {
             if (climate == null)
                 throw new ApplicationException("Climate establishment: no climate data for an active ecoregion.");
 
             var weather = new AnnualWeather
             {
-                BeginGrowingDay = climate.BeginGrowing,
-                EndGrowingDay = climate.EndGrowing,
+                BeginGrowingDay = climate.BeginGrowingDay,
+                EndGrowingDay = climate.EndGrowingDay,
                 GrowingDegreeDays = climate.GrowingDegreeDays
             };
 

@@ -27,7 +27,7 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-	  <OutputPath>..\..\Core-Model-v7_fork\Tool-Console\src\bin\extensions</OutputPath>
+	  <OutputPath>..\..\Core-Model-v8\build\Release\extensions</OutputPath>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
@@ -51,40 +51,38 @@
     <Compile Remove="WaterStressTable.cs" />
   </ItemGroup>
 
+  <!-- LANDIS-II v8. Support libraries from a clone of LANDIS-II-Foundation/Support-Library-Dlls-v8
+       next to this repo; the Density Cohort, Snag Cohort and Succession (v10) libraries are the
+       local builds in the v8 console's extensions folder. -->
   <ItemGroup>
-    <Reference Include="Landis.Library.AgeOnlyCohorts-v3">
-      <HintPath>..\..\Support-Library-Dlls-v7\Landis.Library.AgeOnlyCohorts-v3.dll</HintPath>
+    <Reference Include="Landis.Library.UniversalCohorts-v2">
+      <HintPath>..\..\Support-Library-Dlls-v8\Landis.Library.UniversalCohorts-v2.dll</HintPath>
+      <Private>false</Private>
     </Reference>
-    <Reference Include="Landis.Library.Biomass-v2">
-      <HintPath>..\..\Support-Library-Dlls-v7\Landis.Library.Biomass-v2.dll</HintPath>
+    <Reference Include="Landis.Library.Climate-v6">
+      <HintPath>..\..\Support-Library-Dlls-v8\Landis.Library.Climate-v6.dll</HintPath>
+      <Private>false</Private>
     </Reference>
-    <Reference Include="Landis.Library.BiomassCohorts-v3">
-		<HintPath>..\..\Support-Library-Dlls-v7\Landis.Library.BiomassCohorts-v3.dll</HintPath>
-	</Reference>
-	  <Reference Include="Landis.Library.DensityCohorts-v1">
-		  <HintPath>..\..\Core-Model-v7_fork\Tool-Console\src\bin\extensions\Landis.Library.DensityCohorts-v1.dll</HintPath>
-	  </Reference>
-    <Reference Include="Landis.Library.Climate-v4">
-      <HintPath>..\..\Support-Library-Dlls-v7\Landis.Library.Climate-v4.4.dll</HintPath>
-    </Reference>
-    <Reference Include="Landis.Library.Cohorts-v2">
-      <HintPath>..\..\Support-Library-Dlls-v7\Landis.Library.Cohorts-v2.dll</HintPath>
-    </Reference>
-    <Reference Include="Landis.Library.InitialCommunity-vBiomassCohorts">
-		<HintPath>..\..\Support-Library-Dlls-v7\Landis.Library.InitialCommunity-vBiomassCohorts2.dll</HintPath>
-	</Reference>
     <Reference Include="Landis.Library.Metadata-v2">
-      <HintPath>..\..\Support-Library-Dlls-v7\Landis.Library.Metadata-v2.dll</HintPath>
+      <HintPath>..\..\Support-Library-Dlls-v8\Landis.Library.Metadata-v2.dll</HintPath>
+      <Private>false</Private>
     </Reference>
     <Reference Include="Landis.Library.Parameters-v2">
-      <HintPath>..\..\Support-Library-Dlls-v7\Landis.Library.Parameters-v2.dll</HintPath>
+      <HintPath>..\..\Support-Library-Dlls-v8\Landis.Library.Parameters-v2.dll</HintPath>
+      <Private>false</Private>
     </Reference>
-    <Reference Include="Landis.Library.Succession-v9">
-		<HintPath>..\..\Core-Model-v7_fork\Tool-Console\src\bin\extensions\Landis.Library.Succession-v9.dll</HintPath>
-	</Reference>
-	  <Reference Include="Landis.Library.SnagCohorts-v1">
-		  <HintPath>..\..\Core-Model-v7_fork\Tool-Console\src\bin\extensions\Landis.Library.SnagCohorts-v1.dll</HintPath>
-	  </Reference>
+    <Reference Include="Landis.Library.DensityCohorts-v1">
+      <HintPath>..\..\Core-Model-v8\build\Release\extensions\Landis.Library.DensityCohorts-v1.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Landis.Library.Succession-v10">
+      <HintPath>..\..\Core-Model-v8\build\Release\extensions\Landis.Library.Succession-v10.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Landis.Library.SnagCohorts-v1">
+      <HintPath>..\..\Core-Model-v8\build\Release\extensions\Landis.Library.SnagCohorts-v1.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>
@@ -96,13 +94,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Landis.Core" Version="2.0.0" />
+    <PackageReference Include="Landis.Core" Version="3.0.1" />
     <PackageReference Include="Landis.SpatialModeling" Version="2.0.1" />
-	<PackageReference Include="Landis.RasterIO.Gdal" Version="2.0.1" />
+    <PackageReference Include="Landis.Utilities" Version="2.0.0" />
+    <PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
+    <PackageReference Include="log4net" Version="2.0.15" />
+    <PackageReference Include="Troschuetz.Random" Version="4.3.0" />
   </ItemGroup>
-	<ItemGroup>
-		<PackageReference Include="Landis.Utilities" Version="2.0.0" />
-		<PackageReference Include="log4net" Version="2.0.10" />
-		<PackageReference Include="Troschuetz.Random" Version="4.3.0" />
-	</ItemGroup>
 </Project>

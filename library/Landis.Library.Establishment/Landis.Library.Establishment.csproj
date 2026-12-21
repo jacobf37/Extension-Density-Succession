@@ -19,12 +19,12 @@
   </PropertyGroup>
 
 	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-		<OutputPath>..\..\Core-Model-v7_fork\Tool-Console\src\bin\extensions</OutputPath>
+		<OutputPath>..\..\..\Core-Model-v8\build\Release\extensions</OutputPath>
 	</PropertyGroup>
 
   <ItemGroup>
-    <!-- Same LANDIS-II v7 core versions as Density-Succession -->
-    <PackageReference Include="Landis.Core" Version="2.0.0" />
+    <!-- Same LANDIS-II v8 core versions as Density-Succession -->
+    <PackageReference Include="Landis.Core" Version="3.0.1" />
     <PackageReference Include="Landis.SpatialModeling" Version="2.0.1" />
   </ItemGroup>
 

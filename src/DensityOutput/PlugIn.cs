@@ -3,10 +3,8 @@
 using Landis.Core;
 using Landis.Utilities;
 using Landis.Library.Succession;
-using Landis.Library.BiomassCohorts;
 using Landis.Library.DensityCohorts;
 using Landis.SpatialModeling;
-using Landis.Library.Biomass;
 using Landis.Library.Metadata;
 using System;
 using System.Collections.Generic;
@@ -57,6 +55,10 @@ namespace Landis.Extension.Output.Density
         }
 
         //---------------------------------------------------------------------
+
+        //---------------------------------------------------------------------
+        // Core v8: no extra cohort data for other extensions.
+        public override void AddCohortData() { }
 
         public override void Initialize()
         {

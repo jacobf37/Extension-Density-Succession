@@ -100,12 +100,12 @@ namespace Landis.Extension.Succession.Density
         }
 
         //---------------------------------------------------------------------
-        // Calendar year of a simulation year. Climate library: as ClimateEstablishment (first year of future
-        // climate + simulation year). Climate files: StartYear + simulation year - 1, as AgeCohorts dates the step.
+        // Calendar year of a simulation year. Climate library: the calendar year of the library's future
+        // climate for that simulation year (v8, 1-based). Climate files: StartYear + simulation year - 1.
         private static int CalendarYear(int simYear)
         {
             if (PlugIn.UsingClimateLibrary)
-                return Climate.Future_MonthlyData.Keys.Min() + simYear;
+                return ClimateRegionData.FutureCalendarYear(simYear);
             return PlugIn.StartDate.Year + simYear - 1;
         }
 
@@ -122,7 +122,7 @@ namespace Landis.Extension.Succession.Density
             double[] tmax = new double[12], tmin = new double[12], precip = new double[12];
             if (PlugIn.UsingClimateLibrary)
             {
-                AnnualClimate_Monthly climate = LookupClimateLibrary(year, ecoregion, isReference);
+                AnnualClimate climate = LookupClimateLibrary(year, ecoregion, isReference);
                 for (int m = 0; m < 12; m++)
                 {
                     tmax[m] = climate.MonthlyMaxTemp[m];
@@ -183,19 +183,18 @@ namespace Landis.Extension.Succession.Density
         }
 
         //---------------------------------------------------------------------
-        private static AnnualClimate_Monthly LookupClimateLibrary(int year, IEcoregion ecoregion, bool isReference)
+        private static AnnualClimate LookupClimateLibrary(int year, IEcoregion ecoregion, bool isReference)
         {
-            var future = Climate.Future_MonthlyData;
-            var spinup = Climate.Spinup_MonthlyData;
-            if (future.ContainsKey(year))
-                return future[year][ecoregion.Index];
-            if (spinup != null && spinup.ContainsKey(year))
-                return spinup[year][ecoregion.Index];
+            AnnualClimate climate = ClimateRegionData.CalendarYear(ecoregion, year);
+            if (climate != null)
+                return climate;
             if (isReference)
                 throw new ApplicationException(string.Format(
                     "Diameter growth climate multiplier: reference year {0} is in neither the spin-up nor the future climate data.", year));
-            int nearest = Math.Min(Math.Max(year, future.Keys.Min()), future.Keys.Max());
-            return future[nearest][ecoregion.Index];
+            int first, last;
+            ClimateRegionData.CalendarYearRange(ecoregion, out first, out last);
+            int nearest = Math.Min(Math.Max(year, first), last);
+            return ClimateRegionData.CalendarYear(ecoregion, nearest);
         }
     }
 }

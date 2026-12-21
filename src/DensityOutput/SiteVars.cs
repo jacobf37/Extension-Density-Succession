@@ -2,7 +2,6 @@
 
 using Landis.Core;
 using Landis.Library.DensityCohorts;
-using Landis.Library.Biomass;
 using System.Collections.Generic;
 using Landis.SpatialModeling;
 

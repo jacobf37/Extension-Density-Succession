@@ -165,9 +165,9 @@ namespace Landis.Extension.Succession.Density
 
                  
                 if (disturbanceType.IsMemberOf("disturbance:fire"))
-                    Reproduction.CheckForPostFireRegen(eventArgs.Cohort, site);
+                    Reproduction.CheckForPostFireRegen(new UniversalCohortView((Cohort)eventArgs.Cohort), site);
                 else
-                    Reproduction.CheckForResprouting(eventArgs.Cohort, site);
+                    Reproduction.CheckForResprouting(new UniversalCohortView((Cohort)eventArgs.Cohort), site);
             }
         }
        
@@ -258,6 +258,10 @@ namespace Landis.Extension.Succession.Density
 
             LoadSnagSpecies(GetParameter(Names.SnagInputFile).Value);
         }
+
+        //---------------------------------------------------------------------
+        // Core v8: no extra cohort data for other extensions.
+        public override void AddCohortData() { }
 
         public override void Initialize()
         {
@@ -386,10 +390,6 @@ namespace Landis.Extension.Succession.Density
 
 
             ISiteVar<Landis.Library.DensityCohorts.ISiteCohorts> DensityCohorts = PlugIn.ModelCore.Landscape.NewSiteVar<Landis.Library.DensityCohorts.ISiteCohorts>();
-            // Convert Density cohorts to biomasscohorts
-            ISiteVar<Landis.Library.BiomassCohorts.ISiteCohorts> biomassCohorts = PlugIn.ModelCore.Landscape.NewSiteVar<Landis.Library.BiomassCohorts.ISiteCohorts>();
-            // Convert Density cohorts to agecohorts
-            ISiteVar<Landis.Library.AgeOnlyCohorts.ISiteCohorts> AgeCohortSiteVar = PlugIn.ModelCore.Landscape.NewSiteVar<Landis.Library.AgeOnlyCohorts.ISiteCohorts>();
 
             ISiteVar<Landis.Library.SnagCohorts.ISiteSnagCohorts> SnagCohorts = PlugIn.ModelCore.Landscape.NewSiteVar<Landis.Library.SnagCohorts.ISiteSnagCohorts>();
            
@@ -401,28 +401,14 @@ namespace Landis.Extension.Succession.Density
                 float tempRD = SiteVars.SiteRD[site];
                 DensityCohorts[site] = sitecohorts[site];
                 SnagCohorts[site] = sitesnagcohorts[site];
-                biomassCohorts[site] = sitecohorts[site];
-                if (sitecohorts[site] != null && biomassCohorts[site] == null)
-                {
-                    throw new System.Exception("Cannot convert Density SiteCohorts to biomass site cohorts");
-                }
-
-                AgeCohortSiteVar[site] = sitecohorts[site];
-                if (sitecohorts[site] != null && AgeCohortSiteVar[site] == null)
-                {
-                    throw new System.Exception("Cannot convert Density SiteCohorts to age-only site cohorts");
-                }
-
                 if (UsingClimateLibrary)
-                { sitePET[site] = ClimateRegionData.AnnualWeather[PlugIn.ModelCore.Ecoregion[site]].AnnualAET; }
+                { sitePET[site] = ClimateRegionData.AnnualPET(PlugIn.ModelCore.Ecoregion[site]); }
                 Landis.Library.DensityCohorts.SiteVars.TotalSiteFineFuels(sitecohorts[site]);
             }
             ModelCore.RegisterSiteVar(DensityCohorts, "Succession.DensityCohorts");
-            //  Extensions that expect biomass cohorts (Biomass Harvest, Output Biomass, ...) read
-            //  the density cohorts through this one site variable, built against either
-            //  BiomassCohorts-v3 or -v4.
-            ModelCore.RegisterSiteVar(new Landis.Library.DensityCohorts.BiomassCohortsSiteVar(DensityCohorts), "Succession.BiomassCohorts");
-            ModelCore.RegisterSiteVar(AgeCohortSiteVar, "Succession.AgeCohorts");
+            //  Extensions built on Universal cohorts (Biomass Harvest, Output Biomass, fire, ...) read
+            //  the density cohorts through views served by this site variable.
+            ModelCore.RegisterSiteVar(new Landis.Library.DensityCohorts.UniversalCohortsSiteVar(sitecohorts), "Succession.UniversalCohorts");
             ModelCore.RegisterSiteVar(SnagCohorts, "Succession.SnagCohorts");
             Library.DensityCohorts.SiteVars.InitializeSnags();
             if (UsingClimateLibrary)
@@ -473,10 +459,10 @@ namespace Landis.Extension.Succession.Density
             DeadBiomassCommunities communities = Load<DeadBiomassCommunities>(communitiesFile.Value, new DeadBiomassCommunitiesParser());
 
             ModelCore.UI.WriteLine("   Reading initial dead biomass map \"{0}\" ...", mapFile.Value);
-            IInputRaster<uintPixel> map = ModelCore.OpenRaster<uintPixel>(mapFile.Value);
+            IInputRaster<UIntPixel> map = ModelCore.OpenRaster<UIntPixel>(mapFile.Value);
             using (map)
             {
-                uintPixel pixel = map.BufferPixel;
+                UIntPixel pixel = map.BufferPixel;
                 foreach (Site site in ModelCore.Landscape.AllSites)
                 {
                     map.ReadBufferPixel();
@@ -702,11 +688,11 @@ namespace Landis.Extension.Succession.Density
             Landis.Library.DensityCohorts.InitialCommunities.IDataset communities = Landis.Data.Load<Landis.Library.DensityCohorts.InitialCommunities.IDataset>(initialCommunitiesText, parser);
 
             ModelCore.UI.WriteLine("   Reading initial communities map \"{0}\" ...", initialCommunitiesMap);
-            IInputRaster<uintPixel> map;
-            map = ModelCore.OpenRaster<uintPixel>(initialCommunitiesMap);
+            IInputRaster<UIntPixel> map;
+            map = ModelCore.OpenRaster<UIntPixel>(initialCommunitiesMap);
             using (map)
             {
-                uintPixel pixel = map.BufferPixel;
+                UIntPixel pixel = map.BufferPixel;
                 foreach (Site site in ModelCore.Landscape.AllSites)
                 {
                     map.ReadBufferPixel();
@@ -739,11 +725,11 @@ namespace Landis.Extension.Succession.Density
             Landis.Library.SnagCohorts.InitialCommunities.IDataset snagCommunities = Landis.Data.Load<Landis.Library.SnagCohorts.InitialCommunities.IDataset>(initialSnagCommunitiesText, snagParser);
 
             ModelCore.UI.WriteLine("   Reading initial communities map \"{0}\" ...", initialCommunitiesMap);
-            IInputRaster<uintPixel> map;
-            map = ModelCore.OpenRaster<uintPixel>(initialCommunitiesMap);
+            IInputRaster<UIntPixel> map;
+            map = ModelCore.OpenRaster<UIntPixel>(initialCommunitiesMap);
             using (map)
             {
-                uintPixel pixel = map.BufferPixel;
+                UIntPixel pixel = map.BufferPixel;
                 foreach (Site site in ModelCore.Landscape.AllSites)
                 {
                     map.ReadBufferPixel();
@@ -817,9 +803,10 @@ namespace Landis.Extension.Succession.Density
 
             if (UsingClimateLibrary)
             {
+                ClimateRegionData.SetAllEcoregionsFutureAnnualClimate(ModelCore.CurrentTime);
                 foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
                 {
-                    sitePET[site] = ClimateRegionData.AnnualWeather[PlugIn.ModelCore.Ecoregion[site]].AnnualAET;
+                    sitePET[site] = ClimateRegionData.AnnualPET(PlugIn.ModelCore.Ecoregion[site]);
                 }
             }
                 //FIXME --- JSF --- Better way to check dynamic parameters?
@@ -852,21 +839,6 @@ namespace Landis.Extension.Succession.Density
             base.CleanUp();
         }
 
-        public void AddLittersAndCheckResprouting(object sender, Landis.Library.AgeOnlyCohorts.DeathEventArgs eventArgs)
-        {
-            if (eventArgs.DisturbanceType != null)
-            {
-                ActiveSite site = eventArgs.Site;
-                Disturbed[site] = true;
-
-                if (eventArgs.DisturbanceType.IsMemberOf("disturbance:fire"))
-                    Reproduction.CheckForPostFireRegen(eventArgs.Cohort, site);
-                else
-                    Reproduction.CheckForResprouting(eventArgs.Cohort, site);
-            }
-            
-
-        }
         
         // Resources (growing space) is calculated internally during the growth calculations
         public bool SufficientResources(ISpecies species, ActiveSite site)
