@@ -404,6 +404,7 @@ namespace Landis.Extension.Succession.Density
                 if (UsingClimateLibrary)
                 { sitePET[site] = ClimateRegionData.AnnualPET(PlugIn.ModelCore.Ecoregion[site]); }
                 Landis.Library.DensityCohorts.SiteVars.TotalSiteFineFuels(sitecohorts[site]);
+                DeadBiomass.UpdateLitterfallRate(site, sitecohorts[site]);   // for the annual dead biomass step
             }
             ModelCore.RegisterSiteVar(DensityCohorts, "Succession.DensityCohorts");
             //  Extensions built on Universal cohorts (Biomass Harvest, Output Biomass, fire, ...) read
@@ -770,19 +771,19 @@ namespace Landis.Extension.Succession.Density
             //  DynamicEcoregions.ChangeDynamicParameters is called once per timestep in Run(),
             //  not here: AgeCohorts runs for every site.
 
-            //  Dead pools decay first, so this timestep's new dead biomass
-            //  (tree deaths and fallen snags) is in the pools undecayed.
-            DeadBiomass.Decay(site, years);
-
-            //  Live-tree litterfall: the rate from the cohorts before and
-            //  after growth (dying trees' foliage is added as they die).
-            double litterfallBefore = DeadBiomass.LitterfallRate(sitecohorts[site]);
-            sitecohorts[site].Grow(site, successionTimestep.HasValue);
-            if (DeadBiomass.LitterfallEnabled)
-                DeadBiomass.AddLitterfall(site, litterfallBefore, DeadBiomass.LitterfallRate(sitecohorts[site]), years);
-            SnagBiomass fallenSnagBiomass = sitesnagcohorts[site].Grow(site, successionTimestep.HasValue);
             if (DeadBiomass.Enabled)
-                DeadBiomass.AddToPools(site, fallenSnagBiomass);
+            {
+                //  Dead pools, litterfall and snags run every year in Run()
+                //  (DeadBiomass.AnnualStep); here only growth, then the
+                //  litterfall rate of the cohorts after it.
+                sitecohorts[site].Grow(site, successionTimestep.HasValue);
+                DeadBiomass.UpdateLitterfallRate(site, sitecohorts[site]);
+            }
+            else
+            {
+                sitecohorts[site].Grow(site, successionTimestep.HasValue);
+                sitesnagcohorts[site].Grow(site, successionTimestep.HasValue);
+            }
 
             if (ClimateEstablishment.Enabled)
                 ClimateEstablishment.RunYears(site, PlugIn.ModelCore.CurrentTime, years, ClimateEstablishment.StandingBiomass(sitecohorts[site]));
@@ -818,6 +819,22 @@ namespace Landis.Extension.Succession.Density
             DynamicEcoregions.ChangeDynamicParameters(ModelCore.CurrentTime);
 
             MortalityLog.Flush();   // disturbance deaths since the last succession step
+
+            //  A year of dead biomass dynamics on every site (after this year's
+            //  disturbances, before this year's growth and mortality, whose dead
+            //  biomass enters the pools undecayed).
+            if (DeadBiomass.Enabled)
+            {
+                annualStepWatch.Start();
+                foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
+                    DeadBiomass.AnnualStep(site, sitesnagcohorts[site], ModelCore.GenerateUniform);
+                annualStepWatch.Stop();
+                if (ModelCore.CurrentTime == ModelCore.EndTime)
+                    ModelCore.UI.WriteLine("   Dead biomass annual steps: {0:0.000} s in all, {1:0.00} microseconds per site-year.",
+                                           annualStepWatch.Elapsed.TotalSeconds,
+                                           annualStepWatch.Elapsed.TotalMilliseconds * 1000.0 / Math.Max(1.0, (double)ModelCore.Landscape.ActiveSiteCount * ModelCore.CurrentTime));
+            }
+
             if (isSuccessionTimestep)
                 ClimateGrowthLink.Update(ModelCore.CurrentTime, Timestep);   // climate multiplier for this step's growth
             base.Run();
@@ -832,6 +849,8 @@ namespace Landis.Extension.Succession.Density
                 DeadBiomassLog.Write(ModelCore.CurrentTime, sitesnagcohorts);
         }
 
+
+        private System.Diagnostics.Stopwatch annualStepWatch = new System.Diagnostics.Stopwatch();
 
         public override void CleanUp()
         {
