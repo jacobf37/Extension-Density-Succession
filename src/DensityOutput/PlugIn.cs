@@ -27,6 +27,8 @@ namespace Landis.Extension.Output.Density
         private string speciesMapNameTemplate;
         private static ICore modelCore;
         private bool makeTable;
+        private InputParameters parameters;
+        private bool perHectare;
         public static MetadataTable<SummaryLog> summaryLog;
 
         //---------------------------------------------------------------------
@@ -50,8 +52,8 @@ namespace Landis.Extension.Output.Density
         public override void LoadParameters(string dataFile, ICore mCore)
         {
             modelCore = mCore;
-            //InputParametersParser parser = new InputParametersParser();
-            //parameters = Landis.Data.Load<IInputParameters>(dataFile, parser);
+            InputParametersParser parser = new InputParametersParser();
+            parameters = Landis.Data.Load<InputParameters>(dataFile, parser);
         }
 
         //---------------------------------------------------------------------
@@ -62,7 +64,10 @@ namespace Landis.Extension.Output.Density
 
         public override void Initialize()
         {
-            InputParameters parameters = new InputParameters();
+            // Maps are written every succession timestep, whatever the file's Timestep is.
+            if (parameters.Timestep != Landis.Library.DensityCohorts.Cohorts.SuccessionTimeStep)
+                ModelCore.UI.WriteLine("   Warning: Density Output uses the succession timestep ({0}), not the Timestep in its input file ({1}).",
+                                       Landis.Library.DensityCohorts.Cohorts.SuccessionTimeStep, parameters.Timestep);
             parameters.Timestep = Landis.Library.DensityCohorts.Cohorts.SuccessionTimeStep;
             parameters.MakeTable = true;
             parameters.SelectedSpecies = PlugIn.ModelCore.Species;
@@ -74,7 +79,8 @@ namespace Landis.Extension.Output.Density
             this.speciesMapNameTemplate = parameters.SpeciesMapNames;
             speciesTemplateToMap = this.speciesMapNameTemplate;
             this.makeTable = parameters.MakeTable;
-            MetadataHandler.InitializeMetadata(parameters.Timestep, "spp-density-log.csv", makeTable);
+            this.perHectare = parameters.PerHectare;
+            MetadataHandler.InitializeMetadata(parameters.Timestep, "spp-density-log.csv", makeTable, perHectare);
 
             SiteVars.Initialize();
         }
@@ -100,126 +106,98 @@ namespace Landis.Extension.Output.Density
         private void WriteSpeciesMaps()
         {
             foreach (ISpecies species in selectedSpecies) {
-                string treepath = MakeSpeciesTreenumberMapName(species.Name);
-                string basalpath = MakeSpeciesBasalMapName(species.Name);
-                string biomasspath = MakeSpeciesBiomassMapName(species.Name);
                 PlugIn.ModelCore.UI.WriteLine("   Writing {0} maps ...", species.Name);
 
-                using (IOutputRaster<IntPixel> outputRaster = modelCore.CreateRaster<IntPixel>(treepath, modelCore.Landscape.Dimensions))
-                {
-                    IntPixel pixel = outputRaster.BufferPixel;
-                    foreach (Site site in PlugIn.ModelCore.Landscape.AllSites)
-                    {
-                        if (site.IsActive)
-                            pixel.MapCode.Value = ComputeSpeciesTreeNumber(SiteVars.Cohorts[site][species]);
-                        else
-                            pixel.MapCode.Value = 0;
-
-                        outputRaster.WriteBufferPixel();
-                    }
-                }
-
-                using (IOutputRaster<IntPixel> outputRaster = modelCore.CreateRaster<IntPixel>(basalpath, modelCore.Landscape.Dimensions))
-                {
-                    IntPixel pixel = outputRaster.BufferPixel;
-                    foreach (Site site in PlugIn.ModelCore.Landscape.AllSites)
-                    {
-                        if (site.IsActive)
-                            pixel.MapCode.Value = (int)(Math.Round(ComputeSpeciesBasal(SiteVars.Cohorts[site][species]), 2) * 100);
-                        else
-                            pixel.MapCode.Value = 0;
-
-                        outputRaster.WriteBufferPixel();
-                    }
-                }
-
-                using (IOutputRaster<IntPixel> outputRaster = modelCore.CreateRaster<IntPixel>(biomasspath, modelCore.Landscape.Dimensions))
-                {
-                    IntPixel pixel = outputRaster.BufferPixel;
-                    foreach (Site site in PlugIn.ModelCore.Landscape.AllSites)
-                    {
-                        if (site.IsActive)
-                            pixel.MapCode.Value = ComputeSpeciesBiomass(SiteVars.Cohorts[site][species]);
-                        else
-                            pixel.MapCode.Value = 0;
-
-                        outputRaster.WriteBufferPixel();
-                    }
-                }
+                WriteTreeNumberMap(MakeSpeciesTreenumberMapName(species.Name),
+                                   site => ComputeSpeciesTreeNumber(SiteVars.Cohorts[site][species]));
+                WriteBasalAreaMap(MakeSpeciesBasalMapName(species.Name),
+                                  site => ComputeSpeciesBasal(SiteVars.Cohorts[site][species]));
+                WriteBiomassMap(MakeSpeciesBiomassMapName(species.Name),
+                                site => ComputeSpeciesBiomass(SiteVars.Cohorts[site][species]));
             }
-
         }
 
         //---------------------------------------------------------------------
 
         private void WriteMapForAllSpecies()
         {
-            string treepath = MakeSpeciesTreenumberMapName("AllSpecies");
-            string basalpath = MakeSpeciesBasalMapName("AllSpecies");
-            string biomasspath = MakeSpeciesBiomassMapName("AllSpecies");
             PlugIn.ModelCore.UI.WriteLine("   Writing all species maps ...");
-            using (IOutputRaster<IntPixel> outputRaster = modelCore.CreateRaster<IntPixel>(treepath, modelCore.Landscape.Dimensions))
-            {
-                IntPixel pixel = outputRaster.BufferPixel;
-                foreach (Site site in PlugIn.ModelCore.Landscape.AllSites)
-                {
-                    if (site.IsActive)
-                        pixel.MapCode.Value = ComputeTotalTreeNumber(SiteVars.Cohorts[site]);
-                    else
-                        pixel.MapCode.Value = 0;
 
-                    outputRaster.WriteBufferPixel();
-                }
-            }
-
-            using (IOutputRaster<IntPixel> outputRaster = modelCore.CreateRaster<IntPixel>(basalpath, modelCore.Landscape.Dimensions))
-            {
-                IntPixel pixel = outputRaster.BufferPixel;
-                foreach (Site site in PlugIn.ModelCore.Landscape.AllSites)
-                {
-                    if (site.IsActive)
-                        pixel.MapCode.Value = (int)(Math.Round(ComputeTotalBasal(SiteVars.Cohorts[site]), 2) * 100);
-                    else
-                        pixel.MapCode.Value = 0;
-
-                    outputRaster.WriteBufferPixel();
-                }
-            }
-
-            using (IOutputRaster<IntPixel> outputRaster = modelCore.CreateRaster<IntPixel>(biomasspath, modelCore.Landscape.Dimensions))
-            {
-                IntPixel pixel = outputRaster.BufferPixel;
-                foreach (Site site in PlugIn.ModelCore.Landscape.AllSites)
-                {
-                    if (site.IsActive)
-                        pixel.MapCode.Value = ComputeTotalBiomass(SiteVars.Cohorts[site]);
-                    else
-                        pixel.MapCode.Value = 0;
-
-                    outputRaster.WriteBufferPixel();
-                }
-            }
+            WriteTreeNumberMap(MakeSpeciesTreenumberMapName("AllSpecies"),
+                               site => ComputeTotalTreeNumber(SiteVars.Cohorts[site]));
+            WriteBasalAreaMap(MakeSpeciesBasalMapName("AllSpecies"),
+                              site => ComputeTotalBasal(SiteVars.Cohorts[site]));
+            WriteBiomassMap(MakeSpeciesBiomassMapName("AllSpecies"),
+                            site => ComputeTotalBiomass(SiteVars.Cohorts[site]));
 
             //  Site relative density (sum over cohorts of trees/ha x (DBH/25.4)^1.605 / MaxSDI),
             //  stored as RD x 100. Computed here from the current cohorts, so it includes this
-            //  step's new cohorts; the stored SiteRD is not changed.
-            string rdpath = MakeSpeciesRelativeDensityMapName("AllSpecies");
-            using (IOutputRaster<IntPixel> outputRaster = modelCore.CreateRaster<IntPixel>(rdpath, modelCore.Landscape.Dimensions))
+            //  step's new cohorts; the stored SiteRD is not changed. It has no area unit, so
+            //  PerHectare does not apply.
+            WriteIntMap(MakeSpeciesRelativeDensityMapName("AllSpecies"),
+                        site => (int)Math.Round(ComputeSiteRD(SiteVars.Cohorts[site]) * 100));
+        }
+
+        //---------------------------------------------------------------------
+
+        //  Trees per cell (integer), or trees/ha (decimal) with PerHectare.
+        private void WriteTreeNumberMap(string path, Func<Site, int> treesPerCell)
+        {
+            if (perHectare)
+                WriteFloatMap(path, site => treesPerCell(site) / (double)ModelCore.CellArea);
+            else
+                WriteIntMap(path, treesPerCell);
+        }
+
+        //  m2 per cell, or m2/ha with PerHectare. Always decimal.
+        private void WriteBasalAreaMap(string path, Func<Site, double> squareMetersPerCell)
+        {
+            if (perHectare)
+                WriteFloatMap(path, site => squareMetersPerCell(site) / ModelCore.CellArea);
+            else
+                WriteFloatMap(path, squareMetersPerCell);
+        }
+
+        //  Cohort biomass is already per area, in g/m2 (integer). With PerHectare it is
+        //  written as Mg/ha (decimal): 1 g/m2 = 0.01 Mg/ha, whatever the cell size.
+        private void WriteBiomassMap(string path, Func<Site, int> gramsPerSquareMeter)
+        {
+            if (perHectare)
+                WriteFloatMap(path, site => gramsPerSquareMeter(site) / 100.0);
+            else
+                WriteIntMap(path, gramsPerSquareMeter);
+        }
+
+        //---------------------------------------------------------------------
+
+        private static void WriteIntMap(string path, Func<Site, int> value)
+        {
+            using (IOutputRaster<IntPixel> outputRaster = modelCore.CreateRaster<IntPixel>(path, modelCore.Landscape.Dimensions))
             {
                 IntPixel pixel = outputRaster.BufferPixel;
                 foreach (Site site in PlugIn.ModelCore.Landscape.AllSites)
                 {
-                    if (site.IsActive)
-                        pixel.MapCode.Value = (int)Math.Round(ComputeSiteRD(SiteVars.Cohorts[site]) * 100);
-                    else
-                        pixel.MapCode.Value = 0;
-
+                    pixel.MapCode.Value = site.IsActive ? value(site) : 0;
                     outputRaster.WriteBufferPixel();
                 }
             }
         }
 
         //---------------------------------------------------------------------
+
+        private static void WriteFloatMap(string path, Func<Site, double> value)
+        {
+            using (IOutputRaster<FloatPixel> outputRaster = modelCore.CreateRaster<FloatPixel>(path, modelCore.Landscape.Dimensions))
+            {
+                FloatPixel pixel = outputRaster.BufferPixel;
+                foreach (Site site in PlugIn.ModelCore.Landscape.AllSites)
+                {
+                    pixel.MapCode.Value = site.IsActive ? (float)value(site) : 0f;
+                    outputRaster.WriteBufferPixel();
+                }
+            }
+        }
+
         //---------------------------------------------------------------------
 
         private string MakeSpeciesRelativeDensityMapName(string species)

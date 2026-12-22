@@ -14,7 +14,7 @@ namespace Landis.Extension.Output.Density
     {
         public static ExtensionMetadata Extension { get; set; }
         
-        public static void InitializeMetadata(int Timestep, string summaryLogName, bool makeTable)
+        public static void InitializeMetadata(int Timestep, string summaryLogName, bool makeTable, bool perHectare)
         {
 
             ScenarioReplicationMetadata scenRep = new ScenarioReplicationMetadata()
@@ -58,6 +58,9 @@ namespace Landis.Extension.Output.Density
             //---------------------------------------
 
 
+            string treeUnit = perHectare ? "trees/ha" : "trees/cell";
+            string basalUnit = perHectare ? "m2/ha" : "m2/cell";
+
             foreach(ISpecies species in PlugIn.speciesToMap)
             {
                 OutputMetadata treeOut_Species = new OutputMetadata()
@@ -69,7 +72,7 @@ namespace Landis.Extension.Output.Density
                                                        PlugIn.ModelCore.CurrentTime),
                     Map_DataType = MapDataType.Continuous,
                     Visualize = true,
-                    //Map_Unit = "categorical",
+                    Map_Unit = treeUnit,
                 };
                 Extension.OutputMetadatas.Add(treeOut_Species);
 
@@ -82,7 +85,7 @@ namespace Landis.Extension.Output.Density
                                        PlugIn.ModelCore.CurrentTime),
                     Map_DataType = MapDataType.Continuous,
                     Visualize = true,
-                    //Map_Unit = "categorical",
+                    Map_Unit = basalUnit,
                 };
                 Extension.OutputMetadatas.Add(basalOut_Species);
             }
@@ -96,7 +99,7 @@ namespace Landis.Extension.Output.Density
                                        PlugIn.ModelCore.CurrentTime),
                 Map_DataType = MapDataType.Continuous,
                 Visualize = true,
-                //Map_Unit = "categorical",
+                Map_Unit = treeUnit,
             };
             Extension.OutputMetadatas.Add(mapOut_TotalTrees);
 
@@ -109,9 +112,9 @@ namespace Landis.Extension.Output.Density
                            PlugIn.ModelCore.CurrentTime),
                 Map_DataType = MapDataType.Continuous,
                 Visualize = true,
-                //Map_Unit = "categorical",
+                Map_Unit = basalUnit,
             };
-            Extension.OutputMetadatas.Add(mapOut_TotalTrees);
+            Extension.OutputMetadatas.Add(mapOut_TotalBasal);
 
 
             //---------------------------------------

@@ -47,5 +47,12 @@ namespace Landis.Extension.Output.Density
 		//---------------------------------------------------------------------
 
         bool MakeTable { get; }
+
+		//---------------------------------------------------------------------
+
+		/// <summary>
+		/// Write map values per hectare instead of per cell.
+		/// </summary>
+        bool PerHectare { get; }
     }
 }

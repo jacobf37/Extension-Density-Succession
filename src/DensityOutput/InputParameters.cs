@@ -16,6 +16,7 @@ namespace Landis.Extension.Output.Density
         private IEnumerable<ISpecies> selectedSpecies;
         private string speciesMapNames;
         private bool makeTable;
+        private bool perHectare;
 
 
         //---------------------------------------------------------------------
@@ -74,6 +75,19 @@ namespace Landis.Extension.Output.Density
             set
             {
                 makeTable = value;
+            }
+        }
+        //---------------------------------------------------------------------
+
+        public bool PerHectare
+        {
+            get
+            {
+                return perHectare;
+            }
+            set
+            {
+                perHectare = value;
             }
         }
     }

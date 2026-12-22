@@ -105,6 +105,7 @@ input set from v2.0 is used without edits. Re-check any calibration done with v2
 | New cohort size under DensitySeeding | New cohorts got `TotalSeed` trees whatever the dispersal result. | New cohorts get the number of seedlings drawn by dispersal and establishment (Section 2.9). |
 | Shade rule under DensitySeeding | DensitySeeding did not check shade tolerance against the site's density class, so intolerant species established under closed canopies. | $P_{est}$ is 0 where shade tolerance is below the site's class, as for the other algorithms (Section 2.8.3). |
 | Dynamic ecoregion and dynamic input years | A year was applied only when a succession timestep fell exactly on it, so off-timestep years were skipped silently. A later year replaced the whole table: missing species/ecoregion pairs got probability 0, and missing ecoregions got GSO thresholds of 0 (every site above GSO4, so all trees self-thinned). | Years apply at the first timestep on or after them, in order. Rows left out of a later year keep their earlier values. A missing year 0, or an active ecoregion missing from year 0 GSO thresholds, stops the run with an error (Sections 6.2 and 7.2). |
+| Density Output basal area maps | Integers holding m² per cell × 100, cut off rather than rounded. | Decimal m² per cell, with no multiplier. Remove any division by 100 from scripts that read these maps. |
 | Resprouting and serotiny cohort size | One tree per cell. | One tree per stem killed by disturbance (resprouting), or seedlings drawn from the burned site's canopy seed bank (serotiny). See Section 2.10. |
 
 #### 1.2.2 New features
@@ -123,6 +124,7 @@ input set from v2.0 is used without edits. Re-check any calibration done with v2
 | Trees killed by fire, wind and other natural disturbances become snags and dead biomass (harvest and land use do not) | none | 2.11 |
 | Mortality output by timestep, ecoregion, species and cause, or by cohort | `MortalityLog` | 17 |
 | Site relative density map | Density Output | 17 |
+| Density Output maps per hectare instead of per cell | `PerHectare` in the Density Output file | 17 |
 
 #### 1.2.3 Performance
 
@@ -139,7 +141,9 @@ input set from v2.0 is used without edits. Re-check any calibration done with v2
 
 ### 1.3 Upgrading from v2.0
 
-v2.0 input files run in v3.0 without edits: every new parameter is optional. Three defaults
+v2.0 input files run in v3.0 without edits: every new parameter is optional. One exception is
+the Density Output input file, which earlier versions never read. It must now exist and hold the
+lines in Section 17.1. Three defaults
 differ from v2.0 behaviour:
 
 1. **`EstablishmentDensityCap` defaults to `GSO3toGSO4`.** Set it to `Off` to keep v2.0
@@ -1363,21 +1367,26 @@ Add the Density Output extension to the scenario:
 LandisData  "Density Output"
 
 Timestep    10
+PerHectare  yes      << optional: yes or no (default)
 ```
 
-The output timestep is the succession timestep. Each output timestep it writes, in
-`outputs/density/`:
+| Parameter | Required | Description |
+|---|---|---|
+| `Timestep` | yes | Years. Maps are always written at the succession timestep; a different value here gives a warning. |
+| `PerHectare` | no | `yes` writes the maps per hectare. `no` (default) writes tree number and basal area as totals for the cell. |
 
-| File | Content |
-|---|---|
-| `{species}-TreeNumber-{timestep}.img` | Trees per cell, by species |
-| `{species}-BasalArea-{timestep}.img` | Basal area × 100, by species |
-| `{species}-Biomass-{timestep}.img` | Aboveground biomass, by species |
-| `AllSpecies-TreeNumber-{timestep}.img`, `AllSpecies-BasalArea-…`, `AllSpecies-Biomass-…` | Totals for all species |
-| `AllSpecies-RelativeDensity-{timestep}.img` | **v3.0.** Site RD × 100, from the current cohorts |
+Each output timestep it writes, in `outputs/density/`:
 
-and `spp-density-log.csv`, with mean trees and basal area by species for each ecoregion and
-timestep. Ecoregions with no active cells are left out (v3.0; they were written with NaN).
+| File | Content | Default | `PerHectare yes` |
+|---|---|---|---|
+| `{species}-TreeNumber-{timestep}.img` | Trees, by species | trees per cell (integer) | trees/ha (decimal) |
+| `{species}-BasalArea-{timestep}.img` | Basal area, by species | m² per cell (decimal) | m²/ha (decimal) |
+| `{species}-Biomass-{timestep}.img` | Aboveground biomass, by species | g/m² (integer) | Mg/ha (decimal) |
+| `AllSpecies-TreeNumber-{timestep}.img`, `AllSpecies-BasalArea-…`, `AllSpecies-Biomass-…` | Totals for all species | as above | as above |
+| `AllSpecies-RelativeDensity-{timestep}.img` | **v3.0.** Site RD × 100, from the current cohorts | no unit (integer) | unchanged |
+
+and `spp-density-log.csv`, with mean trees and basal area (m²) per cell by species for each
+ecoregion and timestep. `PerHectare` does not change this table. Ecoregions with no active cells are left out (v3.0; they were written with NaN).
 
 ### 17.2 Mortality output (v3.0)
 

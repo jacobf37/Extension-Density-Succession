@@ -1,0 +1,4 @@
+LandisData  "Density Output"
+
+Timestep    10
+PerHectare  no    << yes: maps in trees/ha, m2/ha and Mg/ha
