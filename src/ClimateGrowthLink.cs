@@ -102,7 +102,7 @@ namespace Landis.Extension.Succession.Density
         //---------------------------------------------------------------------
         // Calendar year of a simulation year. Climate library: the calendar year of the library's future
         // climate for that simulation year (v8, 1-based). Climate files: StartYear + simulation year - 1.
-        private static int CalendarYear(int simYear)
+        internal static int CalendarYear(int simYear)
         {
             if (PlugIn.UsingClimateLibrary)
                 return ClimateRegionData.FutureCalendarYear(simYear);
@@ -112,7 +112,7 @@ namespace Landis.Extension.Succession.Density
         //---------------------------------------------------------------------
         // One calendar year's summary for an ecoregion. Reference years must exist in the climate data;
         // simulation years outside the climate library's future data reuse its nearest year.
-        private static AnnualClimateSummary Summary(IEcoregion ecoregion, int year, bool isReference)
+        internal static AnnualClimateSummary Summary(IEcoregion ecoregion, int year, bool isReference)
         {
             long key = ((long)year << 20) | (long)ecoregion.Index;
             AnnualClimateSummary summary;
@@ -144,8 +144,8 @@ namespace Landis.Extension.Succession.Density
                     catch (Exception)
                     {
                         throw new ApplicationException(string.Format(
-                            "Diameter growth climate multiplier: no climate for ecoregion {0}, year {1}, month {2} in its ClimateFileName table{3}.",
-                            ecoregion.Name, year, m + 1, isReference ? " (ClimateReferenceYears)" : ""));
+                            "Diameter growth climate or drought mortality: no climate for ecoregion {0}, year {1}, month {2} in its ClimateFileName table{3}.",
+                            ecoregion.Name, year, m + 1, isReference ? " (reference years)" : ""));
                     }
                     tmax[m] = climate.Tmax;
                     tmin[m] = climate.Tmin;
@@ -190,7 +190,7 @@ namespace Landis.Extension.Succession.Density
                 return climate;
             if (isReference)
                 throw new ApplicationException(string.Format(
-                    "Diameter growth climate multiplier: reference year {0} is in neither the spin-up nor the future climate data.", year));
+                    "Diameter growth climate or drought mortality: reference year {0} is in neither the spin-up nor the future climate data.", year));
             int first, last;
             ClimateRegionData.CalendarYearRange(ecoregion, out first, out last);
             int nearest = Math.Min(Math.Max(year, first), last);

@@ -29,6 +29,7 @@ namespace Landis.Extension.Output.Density
         private bool makeTable;
         private InputParameters parameters;
         private bool perHectare;
+        private SizeClassMap sizeClassMap;
         public static MetadataTable<SummaryLog> summaryLog;
 
         //---------------------------------------------------------------------
@@ -54,6 +55,9 @@ namespace Landis.Extension.Output.Density
             modelCore = mCore;
             InputParametersParser parser = new InputParametersParser();
             parameters = Landis.Data.Load<InputParameters>(dataFile, parser);
+            if (parameters.SizeClassMaps != null)
+                sizeClassMap = new SizeClassMap(Landis.Data.Load<SizeClassSpecies[]>(parameters.SizeClassMaps, new SizeClassSpeciesParser(modelCore.Species)),
+                                                modelCore.CellArea);
         }
 
         //---------------------------------------------------------------------
@@ -80,7 +84,7 @@ namespace Landis.Extension.Output.Density
             speciesTemplateToMap = this.speciesMapNameTemplate;
             this.makeTable = parameters.MakeTable;
             this.perHectare = parameters.PerHectare;
-            MetadataHandler.InitializeMetadata(parameters.Timestep, "spp-density-log.csv", makeTable, perHectare);
+            MetadataHandler.InitializeMetadata(parameters.Timestep, "spp-density-log.csv", makeTable, perHectare, parameters.LargeTreeMaps, sizeClassMap != null);
 
             SiteVars.Initialize();
         }
@@ -90,6 +94,22 @@ namespace Landis.Extension.Output.Density
         public override void Run()
         {
             WriteMapForAllSpecies();
+
+            if (parameters.LargeTreeMaps != null)
+                WriteLargeTreeMaps();
+
+            if (sizeClassMap != null)
+            {
+                ModelCore.UI.WriteLine("   Writing size class map ...");
+                WriteIntMap(SizeClassMap.MapName(ModelCore.CurrentTime),
+                            site => sizeClassMap.Classify(SiteVars.Cohorts[site] as SiteCohorts));
+            }
+
+            if (parameters.SizeClassLog)
+                SizeClassLog.Write(ModelCore);
+
+            if (parameters.SiteCohortLog != null)
+                SiteCohortLog.Write(ModelCore, parameters.SiteCohortLog);
 
             if (makeTable)
                 WriteLogFile();
@@ -136,6 +156,46 @@ namespace Landis.Extension.Output.Density
             //  PerHectare does not apply.
             WriteIntMap(MakeSpeciesRelativeDensityMapName("AllSpecies"),
                         site => (int)Math.Round(ComputeSiteRD(SiteVars.Cohorts[site]) * 100));
+        }
+
+        //---------------------------------------------------------------------
+
+        //  Trees and basal area of all species in cohorts at or above each minimum diameter.
+        //  Always decimal; per cell, or per hectare with PerHectare.
+        private void WriteLargeTreeMaps()
+        {
+            PlugIn.ModelCore.UI.WriteLine("   Writing large-tree maps ...");
+            double area = perHectare ? (double)ModelCore.CellArea : 1.0;
+            foreach (double minimum in parameters.LargeTreeMaps)
+            {
+                WriteFloatMap(LargeTreeMapName("TreeNumber", minimum, ModelCore.CurrentTime),
+                              site => ComputeLargeTrees(SiteVars.Cohorts[site], minimum, false) / area);
+                WriteFloatMap(LargeTreeMapName("BasalArea", minimum, ModelCore.CurrentTime),
+                              site => ComputeLargeTrees(SiteVars.Cohorts[site], minimum, true) / area);
+            }
+        }
+
+        public static string LargeTreeMapName(string measure, double minimumDiameter, int timestep)
+        {
+            string mapName = "outputs/density/{species}-" + measure + "GE"
+                             + minimumDiameter.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                             + "-{timestep}.img";
+            return SpeciesMapNames.ReplaceTemplateVars(mapName, "AllSpecies", timestep);
+        }
+
+        //  Trees, or their basal area (m2), per cell.
+        private static double ComputeLargeTrees(Landis.Library.DensityCohorts.ISiteCohorts cohorts, double minimumDiameter, bool basalArea)
+        {
+            double local_const = 3.1415926 / (4 * 10000.00);   // as in ComputeSpeciesBasal
+            double total = 0;
+            if (cohorts == null)
+                return total;
+            foreach (Landis.Library.DensityCohorts.ISpeciesCohorts speciesCohorts in cohorts)
+                foreach (Landis.Library.DensityCohorts.ICohort cohort in speciesCohorts)
+                    if (DiameterClasses.AtLeast(cohort.Diameter, minimumDiameter))
+                        total += basalArea ? Math.Pow(cohort.Diameter, 2) * local_const * cohort.Treenumber
+                                           : cohort.Treenumber;
+            return total;
         }
 
         //---------------------------------------------------------------------

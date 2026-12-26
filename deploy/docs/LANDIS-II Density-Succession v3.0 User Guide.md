@@ -6,7 +6,7 @@ Jacob S. Fraser, US Forest Service, Northern Research Station
 Hong S. He, School of Natural Resources, University of Missouri
 Wen J. Wang, School of Natural Resources, University of Missouri
 
-Last revised: December 20, 2026
+Last revised: December 24, 2026
 
 ---
 
@@ -88,6 +88,7 @@ input set from v2.0 is used without edits. Re-check any calibration done with v2
 |---|---|---|
 | Site relative density (RD) | `10000 / MaxSDI` used integer division, which dropped the fractional part. Site RD was understated by up to 16% (for example 5 instead of 5.96 for MaxSDI 1677). Every GSO test, self-thinning and the diameter growth RD term saw a less dense site. | Computed in floating point in one place (`SiteVars.CohortRD`), used by all site RD, self-thinning and cohort RD calculations. Expect more self-thinning and slightly slower diameter growth. |
 | Natural (background) mortality | `Timestep / 10` used integer division, so timesteps of 1 to 9 years had **no** background mortality, and timesteps of 10 to 19 years had the same rate. | Uses `Timestep / 10.0`. |
+| Map codes with no live trees | An initial community without cohorts stopped the run. | The cell starts as bare ground. |
 | Fractional dead trees | The fractional part of expected deaths killed one more tree with probability 0.1, whatever the fraction. | The fractional tree dies with probability equal to the fraction (natural mortality, self-thinning, FVS mortality). |
 | Site QMD used by self-thinning | Squared diameters were summed per cohort without multiplying by the number of trees. | Quadratic mean diameter is weighted by trees. |
 | Self-thinning ranking | The mortality efficiency curve (PEFF) was given D/QMD (about 0 to 3) instead of a percentile (0 to 100), so it was nearly constant (about 0.83) and only shade tolerance ranked cohorts. | PEFF takes each cohort's percentile in the site's basal area distribution, as FVS does. Small trees low in the basal area distribution die first, modified by shade tolerance. |
@@ -115,14 +116,23 @@ input set from v2.0 is used without edits. Re-check any calibration done with v2
 | Dynamic diameter growth: an FVS-style ln(DDS) equation with crown terms dropped, an optional density taper, and site maps for elevation, site index, slope and aspect | `DiameterGrowthInputFile` | 2.5, 2.6, 9 |
 | Measured starting DBH for initial cohorts: `age (trees, dbh)` | Initial communities file | 13 |
 | FVS-style mortality (port of the FVS Western Sierra MORTS/VARMRT routines) replacing natural mortality and self-thinning | `MortalityInputFile` | 2.7.3, 10 |
+| Seedling cohorts: trees below 1 inch as a number per species, recruited to sapling cohorts by a probability | `SeedlingInputFile` | 10.4 |
+| Growth of trees below `MinDia` that depends on stand basal area | `SmallTreeCoefficients` in the diameter growth file | 2.5, 9.4 |
+| Climate multiplier on diameter growth | `ClimateCoefficients` in the diameter growth file | 2.6, 9.3 |
 | Climate- and soil-based establishment probability (Landis.Library.Establishment) | `EstablishmentMethod`, `EstablishmentInputFile` | 2.8, 11 |
 | Establishment density cap: establishment probability falls linearly from 1 at GSO3 to 0 at GSO4 | `EstablishmentDensityCap` | 2.8.4 |
 | Decimal `TotalSeed` (seeds per mature tree per year) with stochastic rounding | Species parameters | 2.9 |
 | DensitySeeding rewritten as a convolution of seed production with the dispersal kernel, and Poisson draws for establishment | `SeedingAlgorithm DensitySeeding` | 2.9 |
 | Serotiny only from fire-released canopy seed on burned sites | Species file (`Post.fire_regen` = serotiny) | 2.10 |
+| User-defined order of planting, serotiny, resprouting and seeding, with mechanisms allowed to act together | `EstablishmentSource` | 2.10 |
+| Consumption of litter, woody debris and snags by fire, by severity class | `FireReductions` in the dead biomass file | 2.11, 14.5 |
+| Drought-dependent background mortality | `DroughtMortality` in the mortality file | 10.3 |
+| Tree density and basal area by diameter class | `SizeClassLog` in the Density Output file | 17 |
+| Maps of trees at or above chosen diameters | `LargeTreeMaps` in the Density Output file | 17.1 |
 | Dead biomass pools (litter, fine woody debris, three coarse woody debris classes), litterfall and an optional initial dead biomass map | `DeadBiomassParameters`, `DeadBiomassInitialCommunities`, `DeadBiomassInitialCommunitiesMap` | 2.11, 14 |
 | Trees killed by fire, wind and other natural disturbances become snags and dead biomass (harvest and land use do not) | none | 2.11 |
 | Mortality output by timestep, ecoregion, species and cause, or by cohort | `MortalityLog` | 17 |
+| Diameter classes in the mortality summary | `MortalitySizeClasses` | 17.2 |
 | Site relative density map | Density Output | 17 |
 | Density Output maps per hectare instead of per cell | `PerHectare` in the Density Output file | 17 |
 
@@ -141,10 +151,16 @@ input set from v2.0 is used without edits. Re-check any calibration done with v2
 
 ### 1.3 Upgrading from v2.0
 
-v2.0 input files run in v3.0 without edits: every new parameter is optional. One exception is
-the Density Output input file, which earlier versions never read. It must now exist and hold the
-lines in Section 17.1. Three defaults
-differ from v2.0 behaviour:
+v3.0 runs on LANDIS-II core v8 and Climate Library v6. Every parameter added to the
+Density-Succession file is optional, but three inputs from v2.0 need attention:
+
+- The Density Output input file, which earlier versions never read, must now exist and hold the
+  lines in Section 17.1.
+- Core v8 no longer carries shade and fire tolerance in the species file. `ShadeTolerance` is a
+  required column of `DensitySpeciesParameters`, and `FireTolerance` an optional one (Section 4).
+- Climate files for `ClimateConfigFile` must be in the Climate Library v6 format.
+
+Three defaults differ from v2.0 behavior:
 
 1. **`EstablishmentDensityCap` defaults to `GSO3toGSO4`.** Set it to `Off` to keep v2.0
    establishment rules.
@@ -309,7 +325,8 @@ Those parameters are not read in v2.0 or v3.0; site RD (Equation 5) is the stock
 
 On each succession timestep, for every active site:
 
-1. Dead biomass pools decay (when dead biomass is on, Section 2.11).
+1. Snags age and fall when dead biomass is off. When it is on, snags and the dead pools have
+   already been updated year by year (see below).
 2. Site RD is computed from the cohorts at the start of the step.
 3. **Diameter growth.** With `DiameterGrowthInputFile`, every cohort's DBH is grown with
    start-of-step sizes and competition (Sections 2.5 and 2.6), then site RD is recomputed.
@@ -320,12 +337,15 @@ On each succession timestep, for every active site:
    with no trees, are removed.
 6. With the establishment density cap on, site RD is recomputed so that establishment sees
    the stand after mortality.
-7. Snag cohorts age and fall; fallen snag biomass goes to the dead pools. Litterfall from
-   live cohorts is added. With climate establishment, the soil water model runs for each
-   year of the step.
+7. The site's annual litterfall is recalculated from the live cohorts. With climate
+   establishment, the soil water model runs for each year of the step.
 
-Then reproduction runs for the landscape (planting, then serotiny, then resprouting, then
-seeding; Sections 2.9 and 2.10), and new cohorts are added at age 1.
+Then reproduction runs for the landscape (by default planting, then serotiny, then resprouting,
+then seeding; Sections 2.9 and 2.10), and new cohorts are added at age 1.
+
+With `DeadBiomassParameters`, the dead pools and snags are updated **every year**, not only on
+succession timesteps, so that an annual fire extension reads current fuels. The annual update
+runs after that year's disturbances and before growth and mortality.
 
 ### 2.4 Age increment
 
@@ -383,7 +403,16 @@ along the age-diameter table, but as an increment added to their own diameter:
 $$D_{t+\Delta} = D_t + \max\left(0,\ T(a+\Delta) - T(a)\right) \qquad \text{(Equation 7)}$$
 
 where $T(a)$ is the table diameter at age $a$ and $\Delta$ is the timestep. This keeps the
-diameter of a cohort that started at a measured DBH independent of its age.
+diameter of a cohort that started at a measured DBH independent of its age. With
+`SmallTreeCoefficients` (Section 9.4), the increment of cohorts below `MinDia` is also
+multiplied by a function of stand basal area,
+
+$$f_{small} = \left(\frac{\max(BA, BA_{min}) + o}{BA_{ref} + o}\right)^{c} \qquad \text{(Equation 7a)}$$
+
+where $BA$ is site basal area at the start of the step (m²/ha), $BA_{min}$ is
+`SmallTreeMinimumBA`, $o$ is `SmallTreeBAOffset`, and $BA_{ref}$ and $c \le 0$ are the species'
+`ReferenceBA` and `Exponent`. Small trees then grow faster in open stands and more slowly in
+dense ones than the table alone gives.
 
 The species' `MaxDia` (Section 4) caps DBH under dynamic growth. A cohort already above
 `MaxDia` keeps its diameter. Diameter never decreases.
@@ -410,7 +439,7 @@ from start-of-cycle values.
 
 **Step 2: scale.** The basal area increment for the timestep is
 
-$$DDS_{\Delta} = e^{\ln(DDS)} \times M_s \times \frac{\Delta}{P} \times f(RD) \qquad \text{(Equation 9)}$$
+$$DDS_{\Delta} = e^{\ln(DDS)} \times M_s \times \frac{\Delta}{P} \times f(RD) \times M_{clim} \qquad \text{(Equation 9)}$$
 
 - $M_s$ is the species `Multiplier`, for calibration (as the FVS `BAIMULT` keyword).
 - $\Delta / P$ is the succession timestep over `GrowthPeriod`. Basal area increment is scaled
@@ -437,6 +466,20 @@ $$
   no density term (or a weak one) and cohorts in closed stands grow too fast. If the equation
   already has an $RD$ or $BA$ term, the taper double-counts density unless the coefficients
   were refitted with it.
+- $M_{clim}$ is the optional **climate multiplier**, 1 unless the file has a
+  `ClimateCoefficients` table (Section 9.3). For species $s$ and ecoregion $e$,
+
+$$
+M_{clim} = \exp\left[c_{1}(CMD_w - CMD_{ref}) + c_{2}\ln\frac{PPT_w}{PPT_{ref}} + c_{3}(TAVE_w - TAVE_{ref})\right] \qquad \text{(Equation 10a)}
+$$
+
+  limited to the range `ClimateMultiplierMin` to `ClimateMultiplierMax`. $PPT$ is annual
+  precipitation (mm), $TAVE$ mean annual temperature (°C), and $CMD$ the climatic moisture
+  deficit (mm), the sum over months of $\max(0, PET - P)$ with Hargreaves PET (Hargreaves and
+  Samani 1985). The subscript $w$ is the mean over the years of the growth step (or over
+  `ClimateWindowYears`), and $ref$ the mean over `ClimateReferenceYears`. The coefficients act on
+  departures from the reference climate because the site terms of Equation 6 already carry the
+  average effect of climate at a site.
 
 **Step 3: convert to diameter.** The outside-bark DBH is converted to inside bark with the
 bark ratio $k = b_{B0} + b_{B1}/D$ (clamped to 0.5–1), the increment is added in squared
@@ -646,6 +689,13 @@ right mean. Two legacy variants are kept: for a species with a negative maximum 
 seed production scales with tree size, $S = \sum_j N_j (D_j/25.4)^{1.605} \times TotalSeed \times \Delta$
 over all cohorts; for a species with negative `SpType`, $S = TotalSeed \times \Delta$ per cell.
 
+With the optional line `SeedProduction TreeSize`, seed production of a mature tree scales with
+its diameter, $S = \sum_j N_j (D_j/25.4)^{1.605} \times TotalSeed \times \Delta \times U$ over
+cohorts of age ≥ species maturity, with $D_j$ in cm. `TotalSeed` is then the seeds per year of a
+mature tree of 25.4 cm (10 inches) DBH and has to be calibrated for that meaning. The default,
+`SeedProduction Trees`, is Equation 18. `TreeSize` needs `DensitySeeding` and stops with an error
+if any species is serotinous.
+
 Because `TotalSeed` multiplies straight through to seedlings, it is best read as
 *potential* seedlings per mature tree per year: the expected seedlings on a cell at the source
 are about $N_{mature} \times TotalSeed \times \Delta \times K_0 \times P_{est}$, where $K_0$ is
@@ -743,8 +793,21 @@ the seedlings are $S_{fire} \times P_{est}$, rounded stochastically. There is no
 neighboring sites, and no separate site-level draw. Serotinous species do not establish from
 dispersed seed under any seeding algorithm. Planting is unaffected.
 
-Reproduction on a site follows the LANDIS-II order: if planting occurs, nothing else does; if
-serotiny occurs, resprouting and seeding do not; if resprouting occurs, seeding does not.
+**Order.** By default, reproduction on a site follows the LANDIS-II order: if planting occurs,
+nothing else does; if serotiny occurs, resprouting and seeding do not; if resprouting occurs,
+seeding does not. The optional parameter `EstablishmentSource` (v3.0) sets another order:
+
+```text
+EstablishmentSource    planting,resprout:seed
+```
+
+Mechanisms (`planting`, `serotiny`, `resprout`, `seed`) are separated by commas and are tried
+from left to right. Once any mechanism of one group establishes a cohort, later groups are skipped on
+that site. Mechanisms joined by a colon form one group and can all establish in the same
+timestep. A mechanism left out of the list keeps its default position, and the log gives a
+warning. In the example, a planted site gets no other regeneration, and on other sites
+resprouts and seedlings can establish together; `serotiny` was left out, so it is tried after
+planting and blocks the last group.
 
 ### 2.11 Snags and dead biomass
 
@@ -754,13 +817,42 @@ add to the dead biomass pools. Trees removed by harvest (`disturbance:harvest`) 
 (`disturbance:land use`) do not make snags. Trees smaller than `MinimumSnagDBH`, non-woody
 species, and species with `SnagType` < 1 go straight to the dead pools.
 
-With `DeadBiomassParameters`, each site carries litter, fine woody debris (FWD), and three
-coarse woody debris (CWD) pools in g/m², split by the diameter limits in
-`CWDMinimumDiameters`. Dead tree biomass is split into foliage, stem wood and bark with the
-component ratio equations, and each pool decays at its own annual rate. With `LeafLongevity`,
-live cohorts drop foliage biomass divided by leaf longevity into the litter pool each year.
-Pools decay before new dead biomass is added each step. Without `DeadBiomassParameters`, the
-pools stay at zero and snags carry no biomass.
+**Dead pools.** With `DeadBiomassParameters`, each site carries litter, fine woody debris (FWD),
+and three coarse woody debris (CWD) pools in g/m², split by the diameter limits in
+`CWDMinimumDiameters`. Dead tree biomass is split into foliage, stem wood, bark, and branches and
+tops with the component ratio equations (Jenkins et al. 2003). Each pool $X$ decays every year at
+its own rate $k$,
+
+$$X_{t+1} = X_t e^{-k} + L \frac{1 - e^{-k}}{k} \qquad \text{(Equation 23a)}$$
+
+where $L$ is annual litterfall, which applies to the litter pool only when `LeafLongevity` is
+given. Litterfall is the foliage biomass of live cohorts divided by leaf longevity. It is
+recalculated after each succession step and held constant between steps. Without
+`DeadBiomassParameters`, the pools stay at zero, snags carry no biomass, and snags are updated
+once per succession timestep.
+
+**Snag fall.** The probability that a snag falls is set in the snag library, not in an input
+file. It depends on the snag's age, its diameter class, and the **position** of its snag species
+in the snag species file:
+
+| Position | Curve | Source |
+|---|---|---|
+| 1 | Pine | Polynomial fall probability per timestep by diameter class, built into the library. Age is capped at 40 years in the equation. |
+| 2 | Fir | As above |
+| 3 | Cedar | As above |
+| 4 | Hardwood | Linear fall rate of the FVS Fire and Fuels Extension, Western Sierra variant: $1 - r \cdot age$ still stand, with $r = 1.545 \max(0.01,\ 0.064311 - 0.001679\,DBH_{in})$. All snags are down by 50 years. |
+
+Per-timestep probabilities $p$ are converted to annual ones, $1 - (1-p)^{1/\Delta}$, for the annual
+update. The number of snags that fall is rounded stochastically. Stem wood of fallen snags
+moves to the CWD pool of its diameter class, and branches and tops to FWD.
+
+**Consumption by fire (v3.0).** With a `FireReductions` table (Section 14.5) and a fire extension
+that provides fire severity (`Fire.Severity`), each burned site loses the listed fractions of
+its litter, FWD, CWD and standing snag wood, and of the foliage of trees the fire kills. This is
+done once per burned site and year, before the killed trees are added to the pools. Snags that
+lose wood remain standing. The mass consumed is passed to other extensions as
+`Succession.FlamingConsumption` (litter, FWD and killed foliage) and
+`Succession.SmolderConsumption` (CWD and snags). Severities without a row consume nothing.
 
 ### 2.12 Aboveground biomass
 
@@ -812,6 +904,7 @@ EstablishmentMethod         Climate
 EstablishmentInputFile      establishment_parameters.txt
 ClimateConfigFile           climate-generator.txt
 EstablishmentDensityCap     GSO3toGSO4
+EstablishmentSource         planting,serotiny,resprout,seed
 MortalityLog                Summary
 DeadBiomassParameters       dead_biomass_parameters.txt
 DeadBiomassInitialCommunities     dead_biomass_communities.txt
@@ -839,18 +932,22 @@ DeadBiomassInitialCommunitiesMap  dead_biomass_communities.tif
 | `SnagInitialCommunitiesMap` | yes | raster | Map codes of initial snag communities (may be the initial communities map). |
 | `DiameterGrowthInputFile` | no | file | **v3.0.** Turns on dynamic diameter growth. Section 9. |
 | `MortalityInputFile` | no | file | **v3.0.** Turns on FVS-style mortality, which replaces natural mortality and self-thinning. Section 10. |
+| `SeedProduction` | no | `Trees` or `TreeSize` | **v3.0.** Default `Trees`. `TreeSize` makes seed production under `DensitySeeding` scale with tree diameter. Section 2.9.1. |
+| `SeedlingInputFile` | no | file | **v3.0.** Turns on seedling cohorts. Needs `DiameterGrowthInputFile`. Section 10.4. |
 | `EstablishmentMethod` | no | `Table` (default) or `Climate` | **v3.0.** Section 2.8. `Climate` needs `EstablishmentInputFile` and `ClimateConfigFile`. |
 | `EstablishmentInputFile` | with `Climate` | file | **v3.0.** Section 11. |
 | `ClimateConfigFile` | no | file | LANDIS-II climate library configuration. Needed by `EstablishmentMethod Climate`. Without it, the climate files named in the ecoregion parameters are used. |
 | `EstablishmentDensityCap` | no | `GSO3toGSO4` (default) or `Off` | **v3.0.** Section 2.8.4. |
+| `EstablishmentSource` | no | list | **v3.0.** Order of `planting`, `serotiny`, `resprout` and `seed`. Commas separate groups that block later ones; colons join mechanisms that can act together. Default `planting,serotiny,resprout,seed`. Section 2.10. |
 | `MortalityLog` | no | `Summary` (default), `Cohort` or `None` | **v3.0.** Section 17. |
+| `MortalitySizeClasses` | no | `yes` or `no` (default) | **v3.0.** Splits the mortality summary by diameter class. Section 17.2. |
 | `DeadBiomassParameters` | no | file | **v3.0.** Turns on litter, FWD and CWD pools. Section 14. |
 | `DeadBiomassInitialCommunities` | no | file | **v3.0.** Starting dead pools by map code. Give with the map and `DeadBiomassParameters`. |
 | `DeadBiomassInitialCommunitiesMap` | no | raster | **v3.0.** |
 | `DisturbanceReductions` | no | file | Fractions of dead wood and litter removed by `fire`, `wind`, `bda` and `harvest` (PnET-Succession format). |
-| `PNEToutputsites` | no | file | Sites for detailed site output (PnET-Succession format). |
 
-Parameters from the v1.0 file (`LandtypeParameters`, `Environment_change`, `LandtypeGrowthRate`,
+The names `PNEToutputsites`, `PnETGenericParameters` and `MapCoordinates`, inherited from
+PnET-Succession, are accepted but have no effect. Parameters from the v1.0 file (`LandtypeParameters`, `Environment_change`, `LandtypeGrowthRate`,
 `RandomSeedForLandisPro`, `OutPutOptionFile`, `OutPutDirectory`, `HarvestTimestep`,
 `FireTimestep`, `StockingX/Y/Z`) are not used. The random number seed is the scenario's
 `RandomNumberSeed`; outputs come from the Density Output extension (Section 17).
@@ -864,14 +961,14 @@ Parameters from the v1.0 file (`LandtypeParameters`, `Environment_change`, `Land
 ```text
 LandisData  DensitySpeciesParameters
 
-DensitySpeciesParameters  SpType  BiomassClass  MaxDia  MaxSDI  TotalSeed  CarbonCoef  SnagType
-AbieConc    1   15   9999   1976   10     0.5   1
-AbieMagn    1   15   9999   2470   10     0.5   1
-CaloDecu    1   12   9999   1423   10     0.5   1
-PinuJeff    1   17   9999    902   0.25   0.5   1
-PinuLamb    1   17   9999   1386   10     0.5   1
-PopuTrem    0    1   9999   1388   10     0.5   1
-QuerKell    0   11   9999   1003   2.5    0.5   1
+DensitySpeciesParameters  SpType  BiomassClass  MaxDia  MaxSDI  TotalSeed  CarbonCoef  SnagType  ShadeTolerance  FireTolerance
+AbieConc    1   15   110   1976   10     0.5   2   4   3
+AbieMagn    1   15   143   2470   10     0.5   2   4   4
+CaloDecu    1   12   139   1423   10     0.5   3   3   5
+PinuJeff    1   17   126    902   0.25   0.5   1   2   5
+PinuLamb    1   17   150   1386   10     0.5   1   3   5
+PopuTrem    0    1    45   1388   10     0.5   4   1   2
+QuerKell    0   11    93   1003   2.5    0.5   4   3   2
 ```
 
 Every species in the LANDIS-II species file needs a row.
@@ -887,7 +984,9 @@ Every species in the LANDIS-II species file needs a row.
 | `MaxSDI` | integer | Maximum stand density index in metric units: trees per hectare at 25.4 cm DBH (Section 2.2.2). |
 | `TotalSeed` | real ≥ 0 | **Decimal from v3.0.** Under `DensitySeeding` and for serotiny: seeds per mature tree per year (Sections 2.9.1, 2.10). Under the other seeding algorithms: trees per cell in a new seedling cohort (rounded). |
 | `CarbonCoef` | real | Fraction of aboveground biomass that is carbon. |
-| `SnagType` | integer | Snag species index (row of the snag species file, from 1) that dead trees of this species become. Less than 1: no snags. |
+| `SnagType` | integer | Snag species index (row of the snag species file, from 1) that dead trees of this species become. Less than 1: no snags. The position also selects the fall curve (Section 2.11). |
+| `ShadeTolerance` | integer, 1–5 | **Required.** 1 = intolerant, 5 = very tolerant. Used by the shade-class rule (Section 2.8.3) and self-thinning (Equation 14). |
+| `FireTolerance` | integer | Optional. Stored with the species for other extensions; succession does not use it. |
 
 ---
 
@@ -1042,7 +1141,7 @@ PinuJeff  -1.69904   0.85282 -0.000422282  -0.0121258   0   0         0  -0.4316
 | `GrowthPeriod` | yes | Years over which the coefficients predict DDS (FVS and FIA: usually 10). DDS is scaled by `Timestep / GrowthPeriod`. |
 | `ElevationMap` | yes | Elevation (m), −500 to 9000. Converted to hundreds of feet. |
 | `SiteIndexMap` | yes | Site index, > 0 on every active cell, in the units and base age the `LnSI` coefficient was fitted with. |
-| `SlopeMap`, `AspectMap` | no | Slope (degrees, 0–90) and aspect (degrees from north, 0–360). Give both or neither. When `EstablishmentMethod` is `Climate` and the establishment file has slope and aspect maps, those are used instead. Without any, the slope and aspect terms are 0. |
+| `SlopeMap`, `AspectMap` | no | Slope (degrees, 0–90) and aspect (degrees from north, 0–360). Give both or neither. When `EstablishmentMethod` is `Climate` and the establishment file has slope and aspect maps, those are used instead. Without any, the slope and aspect terms are 0 and the log gives a warning. Slope is capped at 89° in the calculation. |
 | `DensityTaperStartRD` | no | Site RD where the DDS multiplier starts to fall below 1. Off when absent (Equation 10). |
 | `DensityTaperMinimum` | no | DDS multiplier at and above GSO4, 0 to 1. Default 0.3. |
 | `SpeciesCoefficients` | yes | Starts the table. One row per species, 20 values after the name. Species not listed keep the age-diameter table. |
@@ -1069,6 +1168,51 @@ Coefficient columns (Equation 6 and Section 2.6):
 | `Multiplier` | DDS multiplier, ≥ 0 (1 = no change). |
 
 Map paths are resolved from the scenario folder first, then from the folder of this file.
+`SpeciesCoefficients`, `ClimateCoefficients` and `SmallTreeCoefficients` may be given in any order,
+and single-value settings may come before or between the tables.
+
+### 9.3 Climate multiplier (v3.0, optional)
+
+```text
+ClimateReferenceYears  1991 2020
+ClimateWindowYears     0        >> optional; 0 (default) = the years of the growth step
+ClimateMultiplierMin   0.2      >> optional
+ClimateMultiplierMax   3.0      >> optional
+ClimateCoefficients
+>> Species   CMD   LnPPT   TAVE
+   AbieConc  0     0.303   0
+   PinuJeff  0     0.573   0
+```
+
+| Parameter | Default | Description |
+|---|---|---|
+| `ClimateReferenceYears` | required with the table | First and last calendar year of the reference climate. The climate data must cover them. |
+| `ClimateWindowYears` | 0 | Years averaged for the current climate. 0 uses the years of the growth step. |
+| `ClimateMultiplierMin`, `ClimateMultiplierMax` | 0.2, 3.0 | Limits of the multiplier. |
+| `ClimateCoefficients` | off | One row per species: coefficients of $CMD$ (per mm), $\ln(PPT)$ and $TAVE$ (per °C) in Equation 10a. Species not listed have a multiplier of 1. |
+
+The coefficients must have been fitted to departures from the same kind of reference climate. The
+multiplier of each step, ecoregion and species is written to `Density_climate_growth_log.csv`.
+
+### 9.4 Growth of small trees and stand basal area (v3.0, optional)
+
+```text
+SmallTreeBAOffset      5
+SmallTreeMinimumBA     2.5
+SmallTreeCoefficients
+>> Species   Exponent  ReferenceBA
+   AbieConc  -0.867    37.2
+   AbieMagn  -0.867    44.7
+```
+
+| Parameter | Default | Description |
+|---|---|---|
+| `SmallTreeBAOffset` | 5 | $o$ in Equation 7a, m²/ha. |
+| `SmallTreeMinimumBA` | 0 | $BA_{min}$, m²/ha. Growth does not rise further below it. |
+| `SmallTreeCoefficients` | off | One row per species: `Exponent` ($c$, 0 or negative) and `ReferenceBA` (m²/ha, 0 or more), the basal area at which the multiplier is 1. Species not listed follow the table unchanged. |
+
+This table has no effect when seedling cohorts are on (Section 10.4) and `MinDia` is 2.54 cm,
+because no cohort is then below `MinDia`.
 
 ---
 
@@ -1103,6 +1247,99 @@ LandisData  "Mortality Parameters"
 | `Species` | Species name. **Every species must be listed.** |
 | `B0`, `B1` | Background annual mortality $1/(1 + \exp(B_0 + B_1 D))$, $D$ in inches. |
 | `VarAdj` | ≥ 0. Weight of the species in density-related mortality: higher values lose more trees above GSO3. |
+
+### 10.3 Optional settings
+
+These are off unless given.
+
+| Setting | Description |
+|---|---|
+| `SeedlingRate` | Fifth column of the species table, for all species or none. Annual mortality (0 to 1) of trees below 1 inch DBH. With it, those trees neither cause nor share density mortality. |
+| `BackgroundInDenseStands` | `yes` or `no` (default). With `yes`, cohorts above the GSO3 line lose at least their background mortality. |
+| `DensityMortalityUpperLimit` | 1 or more (default 1). Upper line of density mortality as a multiple of GSO4, for mortality only. Other uses of GSO4 do not change. |
+| `DroughtMortality` | `yes` or `no` (default). With `yes`, background mortality changes with moisture deficit, as described below. |
+| `SmallTreeScale` | Above 0, inches. How fast the extra small-tree mortality fades with DBH. |
+| `SmallTreeDensityExponent` | 0 or more. Power of site RD in the small-tree hazard. |
+| `SmallTreeCoefficients` | Starts an optional table of `Species Rate`: extra mortality of small trees, as described below. Species not listed have none. Needs the two settings above and `BackgroundInDenseStands yes`. |
+
+With `SmallTreeCoefficients`, trees of 1 inch DBH and larger have an extra annual hazard on top of the background rate:
+
+`Rate * min(RD, 1.5)^SmallTreeDensityExponent * exp(-(DBH - 1) / SmallTreeScale)`
+
+DBH (inches) and site RD (trees of 1 inch and larger) are those at the start of the step, before growth. The drought multiplier
+does not act on this term. A cohort still loses the larger of its density share and its background plus small-tree mortality.
+Put these lines after the species rows and before `DroughtCoefficients`. Fit `B0`, `B1` and `Rate` together: adding `Rate` to
+existing background rates counts small-tree deaths twice.
+
+```
+SmallTreeScale            1.8
+SmallTreeDensityExponent  1.5
+SmallTreeCoefficients
+AbieConc  0.0377
+```
+
+With `DroughtMortality yes`, each year's background hazard is multiplied by
+$\exp(Effect \cdot (z - Baseline))$. $z$ is the ecoregion's climatic moisture deficit (monthly
+Hargreaves PET minus precipitation, summed where positive), averaged over the `DroughtLagYears`
+years before that year, in standard deviations from its mean over `DroughtReferenceYears`. $z$ is
+held between `DroughtDeficitMin` and `DroughtDeficitMax`; set these to the range in the data the
+effect was fitted to. The climate data must cover the reference years.
+
+```text
+DroughtMortality       yes
+DroughtReferenceYears  1991 2020
+DroughtLagYears        3
+DroughtDeficitMin      -1.20
+DroughtDeficitMax      1.41
+DroughtCoefficients              >> last in the file; species not listed are not affected
+>> Species  Effect  Baseline
+AbieConc    0.457   0.178
+```
+
+The multipliers of each step are written to `Density_drought_mortality_log.csv`.
+
+### 10.4 Seedling cohorts (v3.0, optional)
+
+`SeedlingInputFile` turns on seedling cohorts. Trees below 1 inch (2.54 cm) DBH are then held as a
+number of trees per species and cell. They have no DBH, age, biomass, basal area or relative
+density. Each step some are recruited as a new cohort of saplings, and the rest survive as seedlings
+or die. Without the parameter nothing changes.
+
+There are three stages. **New** seedlings came from seed or serotiny in the last step.
+**Established** seedlings are the ones a forest inventory counts; resprouts and the initial
+communities' trees below 2.54 cm start here. **Planted** seedlings have their own survival and
+recruitment for one step. In each step, from the basal area (BA, m²/ha) at its start:
+
+- recruitment share of established seedlings over `PeriodYears` =
+  Recruitment × ((max(BA, MinimumBA) + BAOffset) / (ReferenceBA + BAOffset))^Exponent;
+- `Survival` of the established seedlings that are not recruited stay;
+- new seedlings: a share `NewRecruitment` of the established rate is recruited, then `NewSurvival`
+  of the rest become established;
+- planted seedlings: `PlantedSurvival` live, and `PlantedRecruitment` of those are recruited in the
+  open, less with more basal area. The rest become established.
+
+Recruits start at `RecruitDBH`, grow for `RecruitGrowthFraction` of the step with the diameter growth
+equation, and join the site after the step's mortality. At year 0 a site also gets the number of new
+seedlings that would keep its established ones steady.
+
+Fire kills each species' seedlings as it would a cohort of `SeedlingFireDBH`. Harvest removes
+`SeedlingHarvestLoss` × the share of the basal area it cut. Wind and insects leave seedlings alone.
+Seedlings are not in the tree number, basal area and biomass outputs, and small-tree growth
+coefficients and `SeedlingRate` no longer matter because no cohort is below 1 inch.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `PeriodYears` | required | Years the shares below cover |
+| `RecruitDBH` | 2.54 | cm; at least 2.54 |
+| `RecruitGrowthFraction` | 0.5 | 0 to 1 |
+| `BAOffset`, `MinimumBA`, `ReferenceBA` | 5, 2.5, 20 | m²/ha |
+| `NewRecruitment` | 0 | 0 to 1 |
+| `SeedlingFireDBH` | 0.25 | cm |
+| `SeedlingHarvestLoss` | 1 | 0 to 1 |
+| `SpeciesParameters` | required | Last in the file, one row per species: Species, Recruitment, Exponent (0 or negative), Survival, NewSurvival, PlantedSurvival, PlantedRecruitment, RecruitAge (age given to a new sapling cohort) |
+
+`Density_Seedling_Log.csv` lists, by ecoregion and species, the seedlings in each stage and those
+recruited, dead and killed by disturbances since the last row (trees, not per hectare).
 
 ---
 
@@ -1242,12 +1479,17 @@ read.
 ```text
 LandisData  SnagSpecies
 
->> Name   Longevity  Diameter_Coefficient  Age_Coefficient  DecayClass_Coefficient
-   Snag1  40         0.1                   0.2              0.3
+>> Name        Longevity  Diameter_Coefficient  Age_Coefficient  DecayClass_Coefficient
+   SnagPine      100        0.1                   0.2              0.3
+   SnagFir       100        0.1                   0.2              0.3
+   SnagCedar     100        0.1                   0.2              0.3
+   SnagHardwood  50         0.1                   0.2              0.3
 ```
 
-`Longevity` is the maximum snag age (years). The coefficients set the snag fall rate by
-diameter, age and decay class. A tree species' `SnagType` is the row number of its snag species.
+A tree species' `SnagType` is the row number of its snag species. The row number also selects the
+built-in fall curve: 1 pine, 2 fir, 3 cedar, 4 hardwood (Section 2.11), so list the snag species
+in that order. `Longevity` (years) is used only to check the ages of initial snags. The three
+coefficients must be present but are not used.
 
 ### 14.2 Snag initial communities
 
@@ -1257,7 +1499,7 @@ LandisData  "Snag Communities"
 MapCode 0
 
 MapCode 29
-Snag1  10 (35.0)  20 (50.8 12)
+SnagPine  10 (35.0)  20 (50.8 12)
 ```
 
 Each snag cohort is `age (diameter)` or `age (diameter density)`, with diameter in cm and density
@@ -1283,7 +1525,10 @@ ComponentRatios
 
 SnagSpeciesBiomass
 >> SnagSpecies  BiomassClass
-   Snag1        15
+   SnagPine      17
+   SnagFir       15
+   SnagCedar     12
+   SnagHardwood  11
 
 LeafLongevity                              >> optional; every tree species then needs a row
 >> Species   Years
@@ -1294,7 +1539,9 @@ LeafLongevity                              >> optional; every tree species then 
 
 `ComponentRatios` split dead tree biomass into foliage, stem wood and stem bark by biomass class
 (Jenkins et al. 2003 component ratio form, $\exp(B_0 + B_1 / DBH)$). A class missing from the
-table is non-woody. Every snag species needs a `SnagSpeciesBiomass` row.
+table is non-woody. Every snag species needs a `SnagSpeciesBiomass` row. Parameters must appear in
+the order shown, with the optional `LeafLongevity` (at least 1 year for every species) and
+`FireReductions` (Section 14.5) tables last.
 
 ### 14.4 Dead biomass initial communities (v3.0)
 
@@ -1314,6 +1561,25 @@ CWD2     800
 ```
 
 Pools not listed start at 0.
+
+### 14.5 Fire reductions (v3.0, optional)
+
+`FireReductions` is the last table of the dead biomass parameters file (Section 14.3).
+
+```text
+FireReductions
+>> Severity  Litter  FWD   CWD   Snag  KilledFoliage
+   1         0.60    0.60  0.34  0.15  0.03
+   5         0.90    0.94  0.50  0.22  0.11
+   10        1.00    0.94  0.50  0.22  0.73
+```
+
+| Column | Description |
+|---|---|
+| `Severity` | Severity class of the fire extension (`Fire.Severity`), 1 to 255. List every class the extension can produce; a class without a row consumes nothing. |
+| `Litter`, `FWD`, `CWD` | Fraction of each pool consumed, 0 to 1. `CWD` applies to all three CWD pools. |
+| `Snag` | Fraction of the wood of snags standing when the fire arrives. |
+| `KilledFoliage` | Fraction of the foliage of trees killed by the fire. The rest goes to litter. |
 
 ---
 
@@ -1388,6 +1654,72 @@ Each output timestep it writes, in `outputs/density/`:
 and `spp-density-log.csv`, with mean trees and basal area (m²) per cell by species for each
 ecoregion and timestep. `PerHectare` does not change this table. Ecoregions with no active cells are left out (v3.0; they were written with NaN).
 
+`SizeClassLog  yes` (optional last line of the input file, default no) also writes `Density_SizeClass_Log.csv`: trees/ha and
+basal area (m²/ha) by ecoregion, species and diameter class, in FIA's classes (1, 2, 5, 12 and 20 inches). Seedlings are the class
+below 2.54 cm.
+
+`SiteCohortLog  cells.csv` (optional last line of the input file, after `SizeClassLog`) also writes `Density_Site_Cohort_Log.csv`:
+the age, diameter (cm) and trees per cell of every cohort in the listed cells. The list has a header line, and its first two
+columns are the row and column, counted from 1 at the upper left. Seedling cohorts have no diameter and are left out.
+
+`LargeTreeMaps  61 76.2 100` (optional, off by default; last line of the input file, after `SiteCohortLog`) also writes maps of the
+trees at or above each minimum diameter (cm), all species together. Give one or more diameters, above 0 and all different; there are
+no default values. For each diameter and output timestep, in `outputs/density/`:
+
+| File | Content | Default | `PerHectare yes` |
+|---|---|---|---|
+| `AllSpecies-TreeNumberGE{diameter}-{timestep}.img` | Trees at or above the diameter | trees per cell (decimal) | trees/ha (decimal) |
+| `AllSpecies-BasalAreaGE{diameter}-{timestep}.img` | Their basal area | m² per cell (decimal) | m²/ha (decimal) |
+
+For example, `AllSpecies-BasalAreaGE76.2-10.img`. A cohort counts as a whole, by its diameter. As in `SizeClassLog`, a diameter
+within 0.001 cm below a limit counts as reaching it.
+
+`SizeClassMaps  size_class_species.txt` (optional, off by default; last line of the input file, after `LargeTreeMaps`) also writes
+`AllSpecies-SizeClass-{timestep}.img`, the stand size class of each cell in the terms of the Forest Inventory and Analysis (FIA)
+program:
+
+| Code | Class | Rule (first that applies) | FIA `STDSZCD` |
+|---|---|---|---|
+| 0 | Inactive cell | | |
+| 5 | Nonstocked | Stocking of all live trees below 10 | 5 |
+| 1 | Sapling | Half or more of the stocking in trees below 5 in (12.7 cm) DBH | 3 (small diameter) |
+| 2 | Pole | More stocking in poles than in sawtimber | 2 (medium diameter) |
+| 4 | Large sawtimber | At least as much stocking in trees of 20 in (50.8 cm) and up as in smaller sawtimber | 1 (large diameter) |
+| 3 | Sawtimber | All others | 1 (large diameter) |
+
+Poles are softwoods of 5.0–8.9 in and hardwoods of 5.0–10.9 in; sawtimber is larger. `STDSZCD` has no class for large sawtimber. The
+20 in limit is that of FIA's field code (`FLDSZCD` 4 and 5), but the field code goes by crown cover and this map by stocking.
+
+The maps use the current cohorts, so in a harvest timestep they show the stand after harvest. `PerHectare` does not change them.
+
+The species file gives every species its group and FIA stocking coefficients. Stocking (percent) of one tree per acre is
+B0 × DBH ^ B1, with DBH in inches (Arner et al. 2001, Table 2). B0 = 0 leaves a species out, for example a shrub.
+
+```text
+LandisData  "Size Class Species"
+
+>> Species   Group      B0       B1
+AbieBals     softwood   0.00869  1.48
+AcerRubr     hardwood   0.01105  1.53
+```
+
+FIA lowers the stocking of shaded trees by crown class, which cohorts do not have:
+
+- **Trees of 5 in and up:** the factor is 0.1 at or below 20% of the stand's DBH, 1 at or above 75% of it, and linear in between. The
+  stand's DBH is the mean of these trees weighted by basal area. The two limits are not FIA's: they were chosen with FIA plots of
+  Maine, New Hampshire and Vermont.
+- **Smaller trees:** FIA's own rule for trees without a crown class. The factor is DBH / 5 in, or DBH / the largest such tree where
+  larger trees have a stocking below 10. Where larger trees have a stocking below 20, the small trees count as trees of 5 in before
+  the factor. Trees below 1 in count as 0.1 in.
+- **Upper limit:** stocking stops at 120, larger trees first.
+
+FIA applies these rules by subplot; the maps apply them to the whole cell. With the tree lists of FIA plots (2010 on, conditions of at least half a plot), the nonstocked, small, medium
+and large classes agree with the recorded `STDSZCD` for 92% of 14,284 conditions with live trees in Maine, New Hampshire and Vermont and 93% of
+6,666 in New York, which was not used to choose the limits.
+
+With seedling cohorts on, established and planted seedlings count. Seedlings that came in during the timestep do not, so a clearcut
+cell is usually nonstocked in the timestep of the harvest.
+
 ### 17.2 Mortality output (v3.0)
 
 `MortalityLog` in the Density-Succession file controls mortality output:
@@ -1405,6 +1737,10 @@ ecoregion and timestep. `PerHectare` does not change this table. Ecoregions with
   Per-hectare values are per hectare of the ecoregion's active area. Causes are `Natural`
   (natural mortality), `Competition` (self-thinning), `FvsMortality`, or the disturbance type
   name (for example `disturbance:fire`, `disturbance:harvest`).
+  `MortalitySizeClasses  yes` in the Density-Succession file (optional, off by default) splits these rows by the diameter of the
+  trees when they died. A column `MinDBH_cm` after `MortalityCause` gives the lower limit of the class: 0, 2.54, 5.08, 12.7,
+  30.48 or 50.8 cm, as in `SizeClassLog`. Summed over the classes, the rows equal those written without it. It has no effect
+  with `Cohort` or `None`.
 - **`Cohort`**: `Density_Mortality_Log.csv`, one row per cohort, timestep and cause. Large.
 - **`None`**: no mortality output.
 
@@ -1417,10 +1753,23 @@ With `DeadBiomassParameters`, `Density_DeadBiomass_Log.csv` has one row per site
 `Time, Row, Column, Ecoregion, Litter_gm2, FWD_gm2, CWD1_gm2, CWD2_gm2, CWD3_gm2,
 StandingSnag_gm2, LeafLitterfall_gm2yr`.
 
-### 17.4 Site variables for other extensions
+### 17.4 Other logs (v3.0)
 
-Density Succession registers `Succession.DensityCohorts`, `Succession.AgeCohorts`,
-`Succession.SnagCohorts`, `Succession.SiteRd`, `Succession.FineFuels`, and the dead pools
+| File | Written when | Content |
+|---|---|---|
+| `Density_climate_growth_log.csv` | `ClimateCoefficients` is given | Climate, reference climate and growth multiplier by step, ecoregion and species |
+| `Density_drought_mortality_log.csv` | `DroughtMortality yes` | Deficit and mortality multiplier by step, ecoregion and species |
+| `Density_Seedling_Log.csv` | `SeedlingInputFile` is given | Seedlings by stage, recruited, died and killed by disturbance (Section 10.4) |
+
+LANDIS-II output maps carry no coordinate reference system or cell size. Copy both from the
+ecoregions map before using the maps in a GIS.
+
+### 17.5 Site variables for other extensions
+
+Density Succession registers `Succession.DensityCohorts`, `Succession.UniversalCohorts`,
+`Succession.SnagCohorts`, `Succession.SiteRd`, `Succession.FineFuels`,
+`Succession.PET` (mm per year), `Succession.FlamingConsumption`, `Succession.SmolderConsumption`,
+and the dead pools
 (`Succession.Litter_Pool`, `Succession.FWD_Pool`, `Succession.CWD1_Pool`,
 `Succession.CWD2_Pool`, `Succession.CWD3_Pool`).
 
@@ -1430,6 +1779,9 @@ Density Succession registers `Succession.DensityCohorts`, `Succession.AgeCohorts
 
 Agee, J.K., and Huff, M.H. 1987. Fuel succession in a western hemlock/Douglas-fir forest.
 Canadian Journal of Forest Research 17: 697–704.
+
+Arner, S.L., Woudenberg, S., Waters, S., Vissage, J., MacLean, C., Thompson, M., and Hansen, M. 2001. National algorithms for
+determining stocking class, stand size class, and forest type for Forest Inventory and Analysis plots. USDA Forest Service.
 
 Botkin, D. 1993. Forest dynamics: an ecological model. Oxford University Press, New York.
 
@@ -1448,6 +1800,9 @@ forest landscape change. Ecosystems 2: 308–319.
 
 He, H.S., Mladenoff, D.J., and Crow, T.R. 1999b. Linking an ecosystem model and a landscape
 model to study forest species response to climate warming. Ecological Modelling 114: 213–233.
+
+Hargreaves, G.H., and Samani, Z.A. 1985. Reference crop evapotranspiration from temperature.
+Applied Engineering in Agriculture 1: 96–99.
 
 Jenkins, J.C., Chojnacky, D.C., Heath, L.S., and Birdsey, R.A. 2003. National-scale biomass
 estimators for United States tree species. Forest Science 49: 12–35.

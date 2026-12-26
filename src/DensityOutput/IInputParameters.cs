@@ -54,5 +54,25 @@ namespace Landis.Extension.Output.Density
 		/// Write map values per hectare instead of per cell.
 		/// </summary>
         bool PerHectare { get; }
+
+		/// <summary>
+		/// Write Density_SizeClass_Log.csv: trees and basal area by diameter class.
+		/// </summary>
+        bool SizeClassLog { get; }
+
+		/// <summary>
+		/// File of cells (row, column) for Density_Site_Cohort_Log.csv, or null for no log.
+		/// </summary>
+        string SiteCohortLog { get; }
+
+		/// <summary>
+		/// Minimum diameters (cm) of the large-tree maps, or null for no such maps.
+		/// </summary>
+        double[] LargeTreeMaps { get; }
+
+		/// <summary>
+		/// Species file of the size class maps, or null for no such maps.
+		/// </summary>
+        string SizeClassMaps { get; }
     }
 }

@@ -79,6 +79,20 @@ namespace Landis.Extension.Output.Density
         }
         //---------------------------------------------------------------------
 
+        /// <summary>Write Density_SizeClass_Log.csv.</summary>
+        public bool SizeClassLog { get; set; }
+
+        /// <summary>File of cells for Density_Site_Cohort_Log.csv, or null.</summary>
+        public string SiteCohortLog { get; set; }
+
+        /// <summary>Minimum diameters (cm) of the large-tree maps, or null.</summary>
+        public double[] LargeTreeMaps { get; set; }
+
+        /// <summary>Species file of the size class maps, or null.</summary>
+        public string SizeClassMaps { get; set; }
+
+        //---------------------------------------------------------------------
+
         public bool PerHectare
         {
             get

@@ -290,7 +290,19 @@ namespace Landis.Extension.Succession.Density
             if (TryGetParameter(Names.MortalityLog, out mortalityLogParameter))
                 mortalityLogMode = MortalityLog.Parse(mortalityLogParameter.Value);
             Landis.Library.DensityCohorts.MetadataHandler.InitializeMetadata(Timestep, "Density_Mortality_Log.csv", mortalityLogMode == MortalityLogMode.Cohort);
-            MortalityLog.Initialize(mortalityLogMode);
+            //  Diameter classes in the mortality summary: yes or no (default)
+            bool mortalitySizeClasses = false;
+            Parameter<string> mortalitySizeClassesParameter;
+            if (TryGetParameter(Names.MortalitySizeClasses, out mortalitySizeClassesParameter))
+            {
+                string value = mortalitySizeClassesParameter.Value.Trim().ToLowerInvariant();
+                if (value != "yes" && value != "no")
+                    throw new InputValueException(mortalitySizeClassesParameter.Value,
+                                                  "MortalitySizeClasses must be yes or no, not \"{0}\"",
+                                                  mortalitySizeClassesParameter.Value);
+                mortalitySizeClasses = value == "yes";
+            }
+            MortalityLog.Initialize(mortalityLogMode, mortalitySizeClasses);
 
             //  Establishment density cap: Off, or GSO3toGSO4 (default): establishment probability
             //  falls linearly from 1 at the ecoregion's GSO3 to 0 at GSO4 (seeding and serotiny;
@@ -352,6 +364,11 @@ namespace Landis.Extension.Succession.Density
             Parameter<string> mortalityFile;
             if (TryGetParameter(Names.MortalityInputFile, out mortalityFile))
                 FvsMortalityInputFile.Initialize(PlugIn.ModelCore, mortalityFile.Value);
+            Parameter<string> seedlingFile;
+            if (TryGetParameter(Names.SeedlingInputFile, out seedlingFile))
+                SeedlingCohorts.Initialize(ModelCore, seedlingFile.Value, (int)(ModelCore.GenerateUniform() * int.MaxValue));
+            InitializeSeedProduction();
+            DroughtMortalityLink.Initialize();   // drought multiplier on background mortality, if the mortality file turns it on
 
             // Initialize Reproduction routines:
             Reproduction.SufficientResources = SufficientResources;
@@ -373,6 +390,7 @@ namespace Landis.Extension.Succession.Density
             string InitialSnagCommunitiesTXTFile = GetParameter(Names.SnagInitialCommunities).Value;
             string InitialSnagCommunitiesMapFile = GetParameter(Names.SnagInitialCommunitiesMap).Value;
             InitializeSites(InitialCommunitiesTXTFile, InitialCommunitiesMapFile, ModelCore);
+            SeedlingCohorts.WriteLog(0, sitecohorts);
             InitializeSnagSites(InitialSnagCommunitiesTXTFile, InitialSnagCommunitiesMapFile, ModelCore);
             InitializeDeadBiomassSites();
 
@@ -527,6 +545,30 @@ namespace Landis.Extension.Succession.Density
             }
         }
 
+        //  SeedProduction TreeSize: seeds scale with the size of each mature tree
+        private bool seedsByTreeSize;
+
+        /// <summary>
+        /// Reads SeedProduction: Trees (default) gives every mature tree TotalSeed seeds per year;
+        /// TreeSize gives a mature tree TotalSeed x (DBH / 25.4 cm)^1.605, so TotalSeed is the seed
+        /// of a 10-inch tree. Only for DensitySeeding.
+        /// </summary>
+        private void InitializeSeedProduction()
+        {
+            Parameter<string> p;
+            if (!TryGetParameter(Names.SeedProduction, out p) || string.Equals(p.Value, "Trees", StringComparison.OrdinalIgnoreCase))
+                return;
+            if (!string.Equals(p.Value, "TreeSize", StringComparison.OrdinalIgnoreCase))
+                throw new System.Exception(string.Format("{0} must be Trees or TreeSize, not \"{1}\".", Names.SeedProduction, p.Value));
+            if (!string.Equals(parameters["SeedingAlgorithm"].Value, "DensitySeeding", StringComparison.OrdinalIgnoreCase))
+                throw new System.Exception(string.Format("{0} TreeSize needs SeedingAlgorithm DensitySeeding.", Names.SeedProduction));
+            foreach (ISpecies species in ModelCore.Species)
+                if (species.PostFireRegeneration == PostFireRegeneration.Serotiny)
+                    throw new System.Exception(string.Format("{0} TreeSize does not support serotinous species ({1}): serotiny counts trees, not their size.", Names.SeedProduction, species.Name));
+            seedsByTreeSize = true;
+            ModelCore.UI.WriteLine("   Seed production: by tree size (TotalSeed is seeds per year for a mature tree of 25.4 cm DBH).");
+        }
+
         /// <summary>This must be called after EcoregionPnET.Initialize() has been called</summary>
         private void InitializeClimateLibrary()
         {
@@ -616,9 +658,16 @@ namespace Landis.Extension.Succession.Density
                     return;
             }
 
+            if (SeedlingCohorts.Enabled)
+                sitecohorts[site].AddSeedlings(species, establishNumber,
+                    reproductionType == "plant" ? SeedlingStage.Planted :
+                    reproductionType == "resprout" ? SeedlingStage.Established : SeedlingStage.New);
+            else
+            {
             Cohort cohort = new Cohort(species, (ushort)Date.Year, (SiteOutputNames.ContainsKey(site)) ? SiteOutputNames[site] : null, establishNumber);
 
             sitecohorts[site].AddNewCohort(cohort);
+            }
 
             if (reproductionType == "plant")
             {
@@ -836,9 +885,15 @@ namespace Landis.Extension.Succession.Density
             }
 
             if (isSuccessionTimestep)
+            {
                 ClimateGrowthLink.Update(ModelCore.CurrentTime, Timestep);   // climate multiplier for this step's growth
+                DroughtMortalityLink.Update(ModelCore.CurrentTime, Timestep);   // drought multiplier for this step's background mortality
+            }
             base.Run();
             MortalityLog.Flush();
+
+            if (isSuccessionTimestep)
+                SeedlingCohorts.WriteLog(ModelCore.CurrentTime, sitecohorts);
 
             //  Reproduction has used the stems killed by disturbances since the last step
             foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
@@ -926,11 +981,13 @@ namespace Landis.Extension.Succession.Density
             {
                 //  Seeds from mature trees (modified from site.cs Ln 2024)
                 var allCohorts = sitecohorts[site].AllCohorts;
-                long matureTrees = 0;
+                double matureTrees = 0;
                 for (int i = 0; i < allCohorts.Count; i++)
                 {
                     if (allCohorts[i].Species == species && allCohorts[i].Age >= species.Maturity)
-                        matureTrees += allCohorts[i].Treenumber;
+                        matureTrees += seedsByTreeSize
+                            ? allCohorts[i].Treenumber * Math.Pow(allCohorts[i].Diameter / 25.4, 1.605)
+                            : allCohorts[i].Treenumber;
                 }
                 expectedSeeds = matureTrees * seedsPerTreeTimestep;
             }
