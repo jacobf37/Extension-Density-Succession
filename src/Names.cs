@@ -52,6 +52,7 @@ namespace Landis.Extension.Succession.Density
         public const string MortalitySizeClasses = "MortalitySizeClasses";       // optional: yes or no (default), diameter classes in the mortality summary
         public const string EstablishmentDensityCap = "EstablishmentDensityCap"; // optional: Off or GSO3toGSO4 (default)
         public const string EstablishmentSource = "EstablishmentSource";         // optional: order of planting, serotiny, resprout, seed (e.g. planting,resprout:seed)
+        public const string PlantingClimateCheck = "PlantingClimateCheck";       // optional: yes or no (default), plant a species only where its establishment probability is above 0
         public const string DeadBiomassParameters = "DeadBiomassParameters";     // optional: turns on litter, FWD and CWD pools
         public const string DeadBiomassInitialCommunities = "DeadBiomassInitialCommunities";        // optional, with the map: starting pools
         public const string DeadBiomassInitialCommunitiesMap = "DeadBiomassInitialCommunitiesMap";

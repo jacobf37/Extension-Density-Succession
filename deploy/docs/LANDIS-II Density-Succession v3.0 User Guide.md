@@ -125,6 +125,7 @@ input set from v2.0 is used without edits. Re-check any calibration done with v2
 | DensitySeeding rewritten as a convolution of seed production with the dispersal kernel, and Poisson draws for establishment | `SeedingAlgorithm DensitySeeding` | 2.9 |
 | Serotiny only from fire-released canopy seed on burned sites | Species file (`Post.fire_regen` = serotiny) | 2.10 |
 | User-defined order of planting, serotiny, resprouting and seeding, with mechanisms allowed to act together | `EstablishmentSource` | 2.10 |
+| Climate check on planting: a species is planted only where its establishment probability is above 0 | `PlantingClimateCheck` | 2.8.6 |
 | Consumption of litter, woody debris and snags by fire, by severity class | `FireReductions` in the dead biomass file | 2.11, 14.5 |
 | Drought-dependent background mortality | `DroughtMortality` in the mortality file | 10.3 |
 | Tree density and basal area by diameter class | `SizeClassLog` in the Density Output file | 17 |
@@ -663,9 +664,31 @@ reproduces v2.0 establishment.
 | `WardSeedDispersal`, `UniversalDispersal`, `NoDispersal` | Once per species and site: a seed source within range (Ward), shade rule, then one uniform draw < $P_{est}$ | `TotalSeed`, rounded |
 | Serotiny | Per seed released by fire (Section 2.10) | The seedlings drawn |
 | Resprouting | Not used; `VegReprodProb` is used instead | Stems killed |
-| Planting | Not used | The planting density given by the harvest extension |
+| Planting | Not used by default. With `PlantingClimateCheck yes`, planting fails where $P_{env}$ = 0 (Section 2.8.6) | The planting density given by the harvest extension |
 
 Serotinous species have $P_{est}$ = 0 for dispersed seed under every algorithm.
+
+#### 2.8.6 Climate check on planting (v3.0)
+
+By default a species is planted wherever a harvest prescription schedules it, whatever the
+climate. With `PlantingClimateCheck yes`, it is planted only on sites where its establishment
+probability, before the density cap, is above 0:
+
+- Under `EstablishmentMethod Climate`, planting fails where the species is outside its growing
+  degree day, January temperature, drought, CWD or soil drainage limits (Section 11). As for seeding,
+  the test uses the last simulated year of the timestep, not an average, so one very cold or dry
+  year can make a planting fail.
+- Under `EstablishmentMethod Table`, planting fails where the probability in `DynamicInputFile`
+  is 0.
+
+This is a yes or no test, the same rule as in NECN Succession and Biomass Succession. Where it
+passes, the full planting density is planted: a low probability does not reduce it. Species in one
+prescription are tested separately. A site where every planted species fails counts as not
+planted, so by default serotiny, resprouting and seeding can act there. The check does not affect the
+growth or survival of trees after they are planted.
+
+The LANDIS-II log gives the number of sites where each species was planted and where it failed, for
+each timestep.
 
 ### 2.9 Design: the seeding algorithm
 
@@ -905,6 +928,7 @@ EstablishmentInputFile      establishment_parameters.txt
 ClimateConfigFile           climate-generator.txt
 EstablishmentDensityCap     GSO3toGSO4
 EstablishmentSource         planting,serotiny,resprout,seed
+PlantingClimateCheck        yes
 MortalityLog                Summary
 DeadBiomassParameters       dead_biomass_parameters.txt
 DeadBiomassInitialCommunities     dead_biomass_communities.txt
@@ -939,6 +963,7 @@ DeadBiomassInitialCommunitiesMap  dead_biomass_communities.tif
 | `ClimateConfigFile` | no | file | LANDIS-II climate library configuration. Needed by `EstablishmentMethod Climate`. Without it, the climate files named in the ecoregion parameters are used. |
 | `EstablishmentDensityCap` | no | `GSO3toGSO4` (default) or `Off` | **v3.0.** Section 2.8.4. |
 | `EstablishmentSource` | no | list | **v3.0.** Order of `planting`, `serotiny`, `resprout` and `seed`. Commas separate groups that block later ones; colons join mechanisms that can act together. Default `planting,serotiny,resprout,seed`. Section 2.10. |
+| `PlantingClimateCheck` | no | `yes` or `no` (default) | **v3.0.** `yes` plants a species only where its establishment probability is above 0. Section 2.8.6. |
 | `MortalityLog` | no | `Summary` (default), `Cohort` or `None` | **v3.0.** Section 17. |
 | `MortalitySizeClasses` | no | `yes` or `no` (default) | **v3.0.** Splits the mortality summary by diameter class. Section 17.2. |
 | `DeadBiomassParameters` | no | file | **v3.0.** Turns on litter, FWD and CWD pools. Section 14. |
