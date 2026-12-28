@@ -359,6 +359,7 @@ namespace Landis.Extension.Succession.Density
 
             EstablishmentProbability.Initialize(Timestep);
             InitializeEstablishmentMethod();
+            InitializePlantingClimateCheck();
             InitializeDiameterGrowth();
             ClimateGrowthLink.Initialize();   // climate multiplier on diameter growth, if the growth file has ClimateCoefficients
             Parameter<string> mortalityFile;
@@ -543,6 +544,51 @@ namespace Landis.Extension.Succession.Density
                 throw new System.Exception(string.Format("{0} must be {1} or {2}, not \"{3}\".",
                     Names.EstablishmentMethod, ClimateEstablishment.TableMethod, ClimateEstablishment.ClimateMethod, method));
             }
+        }
+
+        //  PlantingClimateCheck yes: a species is planted only where its establishment probability is above 0
+        private bool plantingClimateCheck;
+        //  sites this timestep where each species (by index) passed and failed the check
+        private int[] plantingPassed;
+        private int[] plantingFailed;
+
+        /// <summary>
+        /// Reads PlantingClimateCheck: no (default) plants a species wherever a harvest schedules it;
+        /// yes plants it only where it could establish from seed (see PlantingEstablish).
+        /// Must be called after InitializeEstablishmentMethod().
+        /// </summary>
+        private void InitializePlantingClimateCheck()
+        {
+            Parameter<string> p;
+            if (!TryGetParameter(Names.PlantingClimateCheck, out p))
+                return;
+            string value = p.Value.Trim().ToLowerInvariant();
+            if (value != "yes" && value != "no")
+                throw new InputValueException(p.Value, "{0} must be yes or no, not \"{1}\"", Names.PlantingClimateCheck, p.Value);
+            plantingClimateCheck = value == "yes";
+            if (!plantingClimateCheck)
+                return;
+            plantingPassed = new int[ModelCore.Species.Count];
+            plantingFailed = new int[ModelCore.Species.Count];
+            ModelCore.UI.WriteLine("   Planting climate check: on (a species is planted only where its {0} is above 0).",
+                                   ClimateEstablishment.Enabled ? "climate establishment probability" : "establishment probability in the dynamic input table");
+        }
+
+        /// <summary>Writes how many sites passed and failed the planting climate check this timestep.</summary>
+        private void ReportPlantingClimateCheck()
+        {
+            if (!plantingClimateCheck)
+                return;
+            foreach (ISpecies species in ModelCore.Species)
+            {
+                int passed = plantingPassed[species.Index];
+                int failed = plantingFailed[species.Index];
+                if (passed + failed > 0)
+                    ModelCore.UI.WriteLine("   Planting climate check, year {0}: {1} planted on {2} sites, failed on {3}.",
+                                           ModelCore.CurrentTime, species.Name, passed, failed);
+            }
+            Array.Clear(plantingPassed, 0, plantingPassed.Length);
+            Array.Clear(plantingFailed, 0, plantingFailed.Length);
         }
 
         //  SeedProduction TreeSize: seeds scale with the size of each mature tree
@@ -893,7 +939,10 @@ namespace Landis.Extension.Succession.Density
             MortalityLog.Flush();
 
             if (isSuccessionTimestep)
+            {
                 SeedlingCohorts.WriteLog(ModelCore.CurrentTime, sitecohorts);
+                ReportPlantingClimateCheck();
+            }
 
             //  Reproduction has used the stems killed by disturbances since the last step
             foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
@@ -939,13 +988,23 @@ namespace Landis.Extension.Succession.Density
         //---------------------------------------------------------------------
 
         /// <summary>
-        /// Determines if a species can establish on a site.
-        /// This is a Delegate method to base succession.
+        /// Determines if a species scheduled for planting can establish on a site.
+        /// This is a Delegate method to base succession, called once per planted species and site.
+        /// With PlantingClimateCheck yes, planting fails where the establishment probability is 0:
+        /// outside the species' limits in the last simulated year (Climate), or 0 in the dynamic
+        /// input table (Table). A probability above 0 does not reduce the number planted. The
+        /// density cap does not apply.
         /// </summary>
         public bool PlantingEstablish(ISpecies species, ActiveSite site)
         {
-            return true;
-           
+            if (!plantingClimateCheck)
+                return true;
+            double probability = ClimateEstablishment.Enabled
+                ? ClimateEstablishment.Probability(species, site)
+                : DynamicEcoregions.EstablishProbability[species, PlugIn.ModelCore.Ecoregion[site]];
+            bool passed = probability > 0.0;
+            System.Threading.Interlocked.Increment(ref (passed ? plantingPassed : plantingFailed)[species.Index]);
+            return passed;
         }
         //---------------------------------------------------------------------
         /// <summary>
