@@ -14,7 +14,7 @@ namespace Landis.Extension.Output.Density
     {
         public static ExtensionMetadata Extension { get; set; }
         
-        public static void InitializeMetadata(int Timestep, string summaryLogName, bool makeTable, bool perHectare, double[] largeTreeMaps, bool sizeClassMaps)
+        public static void InitializeMetadata(int Timestep, string summaryLogName, bool makeTable, bool perHectare, double[] largeTreeMaps, bool sizeClassMaps, bool oldForestMaps)
         {
 
             ScenarioReplicationMetadata scenRep = new ScenarioReplicationMetadata()
@@ -140,6 +140,18 @@ namespace Landis.Extension.Output.Density
                     Visualize = true,
                     Map_Unit = "FIA stand size class",
                 });
+
+            if (oldForestMaps)
+                foreach (OldForestMap map in OldForestMap.All)
+                    Extension.OutputMetadatas.Add(new OutputMetadata()
+                    {
+                        Type = OutputType.Map,
+                        Name = "AllSpecies",
+                        FilePath = OldForestMap.MapName(map.Name, PlugIn.ModelCore.CurrentTime),
+                        Map_DataType = map.Integer ? MapDataType.Nominal : MapDataType.Continuous,
+                        Visualize = true,
+                        Map_Unit = map.Unit,
+                    });
 
             //---------------------------------------
             MetadataProvider mp = new MetadataProvider(Extension);

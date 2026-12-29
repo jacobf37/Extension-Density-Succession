@@ -74,5 +74,10 @@ namespace Landis.Extension.Output.Density
 		/// Species file of the size class maps, or null for no such maps.
 		/// </summary>
         string SizeClassMaps { get; }
+
+		/// <summary>
+		/// Old forest file of the old forest maps, or null for no such maps.
+		/// </summary>
+        string OldForestMaps { get; }
     }
 }

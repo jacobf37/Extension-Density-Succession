@@ -130,6 +130,7 @@ input set from v2.0 is used without edits. Re-check any calibration done with v2
 | Drought-dependent background mortality | `DroughtMortality` in the mortality file | 10.3 |
 | Tree density and basal area by diameter class | `SizeClassLog` in the Density Output file | 17 |
 | Maps of trees at or above chosen diameters | `LargeTreeMaps` in the Density Output file | 17.1 |
+| Maps of old forest class, score and metrics | `OldForestMaps` in the Density Output file | 17.1 |
 | Dead biomass pools (litter, fine woody debris, three coarse woody debris classes), litterfall and an optional initial dead biomass map | `DeadBiomassParameters`, `DeadBiomassInitialCommunities`, `DeadBiomassInitialCommunitiesMap` | 2.11, 14 |
 | Trees killed by fire, wind and other natural disturbances become snags and dead biomass (harvest and land use do not) | none | 2.11 |
 | Mortality output by timestep, ecoregion, species and cause, or by cohort | `MortalityLog` | 17 |
@@ -1744,6 +1745,45 @@ and large classes agree with the recorded `STDSZCD` for 92% of 14,284 conditions
 
 With seedling cohorts on, established and planted seedlings count. Seedlings that came in during the timestep do not, so a clearcut
 cell is usually nonstocked in the timestep of the harvest.
+
+
+`OldForestMaps  old_forest.txt` (optional, off by default; last line of the input file, after `SizeClassMaps`) also writes maps of an
+old forest class and score for each cell. Density Harvest reads the same file (`OldForestFile`) to rank and select stands, with the
+same calculation. In a harvest timestep the maps show the stand after harvest and growth.
+
+| File in `outputs/density/` | Content |
+|---|---|
+| `AllSpecies-OldForestClass-{timestep}.img` | 0 no trees or no old forest type, 1 below the minimums, 2 meets them |
+| `AllSpecies-OldForestType-…` | Line of the `OldForestTypes` table, 0 for none |
+| `AllSpecies-OldForestScore-…` | Weighted mean of the five parts, 0 to 1 |
+| `AllSpecies-OldForest{part}Score-…` | Each part, 0 to 1: `LargeTrees`, `DiameterDiversity`, `LargeSnags`, `LargeDownWood`, `CanopyLayers` |
+| `AllSpecies-OldForestAge-…` | Age compared with the minimum, years |
+| `AllSpecies-OldForestLargeTrees-…` | Trees/ha at or above the type's minimum diameter |
+| `AllSpecies-OldForestDiameterDiversity-…` | Shannon index over the diameter classes |
+| `AllSpecies-OldForestLargeSnags-…` | Snags over 60 cm, per hectare |
+| `AllSpecies-OldForestLargeDownWood-…` | Down wood in the largest class (CWD3), Mg/ha |
+| `AllSpecies-OldForestCanopyLayers-…` | Height layers whose tree cover reaches `MinimumLayerCover` |
+| `AllSpecies-OldForestCanopyCover-…` | Tree canopy cover, percent, with crowns overlapping at random |
+
+`PerHectare` does not change them. `deploy/examples/old_forest_sierra.txt` is a complete old forest file. Its parameters, before the tables:
+
+| Parameter | Required | Description |
+|---|---|---|
+| `StandAge` | no | Age compared with the minimum: `Oldest` cohort (default), `Mean` by basal area, or `None` for no age minimum |
+| `SiteIndexMap`, `LowSiteBelow` | no, but both or neither | Cells with a site index below the limit use the low-site minimums. A value of 0 is unknown and counts as productive, as does every cell without a map |
+| `DiameterClasses` | yes | Lower limits, cm, for the diversity index. Smaller trees are left out |
+| `DiversityOf` | no | `BasalArea` (default) or `Trees` |
+| `HeightLayers` | yes | Lower limits, m. A tree belongs to the layer that holds its top; shorter trees are left out |
+| `MinimumLayerCover` | yes | Percent cover for a layer to count |
+
+- **`OldForestTypes`:** name, share, then trees/ha, DBH (cm) and age for productive sites and again for low sites, then species. A stand gets
+  the first type whose species hold more than the share of its basal area. It meets the minimums if both the number of large trees and the
+  age do. The number needed is rounded to whole trees per stand, as cohorts hold whole trees.
+- **`ScoreParts`:** each of the five parts with its weight and the value that scores 1. A part is its value divided by that, at most 1.
+  `LargeTrees` is relative to the type's minimum, and is 0 without a type. Weight 0 leaves a part out. `LargeDownWood` needs
+  `DeadBiomassParameters` in the succession file.
+- **`CrownParameters`:** for every species, FVS height and crown width coefficients in inches and feet. Height is 4.5 + P2 exp(−P3 DBH^P4), a
+  straight line below `HeightSpline`. Crown width is B1 + B2 DBH (`Linear`) or B1 DBH^B2 (`Power`), and D1 + D2 DBH below `CrownSpline`.
 
 ### 17.2 Mortality output (v3.0)
 

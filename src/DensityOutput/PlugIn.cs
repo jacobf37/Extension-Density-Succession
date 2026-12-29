@@ -30,6 +30,7 @@ namespace Landis.Extension.Output.Density
         private InputParameters parameters;
         private bool perHectare;
         private SizeClassMap sizeClassMap;
+        private OldForest oldForest;
         public static MetadataTable<SummaryLog> summaryLog;
 
         //---------------------------------------------------------------------
@@ -58,6 +59,8 @@ namespace Landis.Extension.Output.Density
             if (parameters.SizeClassMaps != null)
                 sizeClassMap = new SizeClassMap(Landis.Data.Load<SizeClassSpecies[]>(parameters.SizeClassMaps, new SizeClassSpeciesParser(modelCore.Species)),
                                                 modelCore.CellArea);
+            if (parameters.OldForestMaps != null)
+                oldForest = OldForestInputFile.Read(parameters.OldForestMaps, modelCore);
         }
 
         //---------------------------------------------------------------------
@@ -84,7 +87,7 @@ namespace Landis.Extension.Output.Density
             speciesTemplateToMap = this.speciesMapNameTemplate;
             this.makeTable = parameters.MakeTable;
             this.perHectare = parameters.PerHectare;
-            MetadataHandler.InitializeMetadata(parameters.Timestep, "spp-density-log.csv", makeTable, perHectare, parameters.LargeTreeMaps, sizeClassMap != null);
+            MetadataHandler.InitializeMetadata(parameters.Timestep, "spp-density-log.csv", makeTable, perHectare, parameters.LargeTreeMaps, sizeClassMap != null, oldForest != null);
 
             SiteVars.Initialize();
         }
@@ -104,6 +107,9 @@ namespace Landis.Extension.Output.Density
                 WriteIntMap(SizeClassMap.MapName(ModelCore.CurrentTime),
                             site => sizeClassMap.Classify(SiteVars.Cohorts[site] as SiteCohorts));
             }
+
+            if (oldForest != null)
+                WriteOldForestMaps();
 
             if (parameters.SizeClassLog)
                 SizeClassLog.Write(ModelCore);
@@ -196,6 +202,35 @@ namespace Landis.Extension.Output.Density
                         total += basalArea ? Math.Pow(cohort.Diameter, 2) * local_const * cohort.Treenumber
                                            : cohort.Treenumber;
             return total;
+        }
+
+        //---------------------------------------------------------------------
+
+        //  Each cell is evaluated once; the maps are then written from the results.
+        private void WriteOldForestMaps()
+        {
+            ModelCore.UI.WriteLine("   Writing old forest maps ...");
+            float[][] values = new float[OldForestMap.All.Length][];
+            for (int m = 0; m < values.Length; m++)
+                values[m] = new float[ModelCore.Landscape.ActiveSiteCount];
+            int i = 0;
+            foreach (ActiveSite site in ModelCore.Landscape.ActiveSites)
+            {
+                OldForestStand stand = oldForest.Evaluate(site);
+                for (int m = 0; m < values.Length; m++)
+                    values[m][i] = (float)OldForestMap.All[m].Value(stand);
+                i++;
+            }
+            for (int m = 0; m < values.Length; m++)
+            {
+                float[] map = values[m];
+                string path = OldForestMap.MapName(OldForestMap.All[m].Name, ModelCore.CurrentTime);
+                int k = 0;   // active sites come in the same order in AllSites
+                if (OldForestMap.All[m].Integer)
+                    WriteIntMap(path, site => (int)map[k++]);
+                else
+                    WriteFloatMap(path, site => map[k++]);
+            }
         }
 
         //---------------------------------------------------------------------

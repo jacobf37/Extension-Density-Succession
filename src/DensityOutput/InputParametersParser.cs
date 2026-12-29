@@ -15,6 +15,7 @@ namespace Landis.Extension.Output.Density
     /// SiteCohortLog  cells.csv    &lt;&lt; optional, a file of rows and columns: Density_Site_Cohort_Log.csv
     /// LargeTreeMaps  61 100       &lt;&lt; optional, minimum diameters (cm): maps of trees that size and up
     /// SizeClassMaps  species.txt  &lt;&lt; optional, a "Size Class Species" file: maps of FIA stand size class
+    /// OldForestMaps  old_forest.txt  &lt;&lt; optional, an "Old Forest" file: maps of old forest class, score and metrics
     /// </code>
     /// </summary>
     public class InputParametersParser
@@ -110,6 +111,10 @@ namespace Landis.Extension.Output.Density
                                                   sizeClassMaps.Value.String);
                 parameters.SizeClassMaps = sizeClassMaps.Value.Actual;
             }
+
+            InputVar<string> oldForestMaps = new InputVar<string>("OldForestMaps");
+            if (ReadOptionalVar(oldForestMaps))
+                parameters.OldForestMaps = oldForestMaps.Value.Actual;
 
             CheckNoDataAfter("the last parameter");
             return parameters;

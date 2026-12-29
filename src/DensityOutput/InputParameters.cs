@@ -91,6 +91,9 @@ namespace Landis.Extension.Output.Density
         /// <summary>Species file of the size class maps, or null.</summary>
         public string SizeClassMaps { get; set; }
 
+        /// <summary>Old forest file of the old forest maps, or null.</summary>
+        public string OldForestMaps { get; set; }
+
         //---------------------------------------------------------------------
 
         public bool PerHectare
