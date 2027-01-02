@@ -749,6 +749,13 @@ negative values from integration are set to 0. Seed that would land outside the 
 lost. At initialization, the log reports each species' window size and kernel sum; a sum near 1
 means the window keeps nearly all seed.
 
+By default every seed starts at the center of its cell, so with a large cell and short dispersal
+distances almost no seed leaves the cell. The optional line `SeedRelease Cell` spreads the seed
+trees evenly over the source cell instead: the kernel is averaged over starting points in the cell.
+With 180 m cells and distances of 30 m (effective) and 180 m (maximum), 5.1% of seed then leaves
+the cell, against 0.5% from the center. `SeedRelease Center` is the default. `Cell` needs
+`DensitySeeding`. The log reports the share of seed each species keeps in its own cell.
+
 This replaces the v1.0 description (its Equations 12 to 15), in which seed probability fell as
 $e^{-b\,x/MaxD}$ by rings of cells.
 
@@ -957,6 +964,7 @@ DeadBiomassInitialCommunitiesMap  dead_biomass_communities.tif
 | `DiameterGrowthInputFile` | no | file | **v3.0.** Turns on dynamic diameter growth. Section 9. |
 | `MortalityInputFile` | no | file | **v3.0.** Turns on FVS-style mortality, which replaces natural mortality and self-thinning. Section 10. |
 | `SeedProduction` | no | `Trees` or `TreeSize` | **v3.0.** Default `Trees`. `TreeSize` makes seed production under `DensitySeeding` scale with tree diameter. Section 2.9.1. |
+| `SeedRelease` | no | `Center` or `Cell` | **v3.0.** Default `Center`. `Cell` spreads the seed trees over the whole cell under `DensitySeeding`. Section 2.9.2. |
 | `SeedlingInputFile` | no | file | **v3.0.** Turns on seedling cohorts. Needs `DiameterGrowthInputFile`. Section 10.4. |
 | `EstablishmentMethod` | no | `Table` (default) or `Climate` | **v3.0.** Section 2.8. `Climate` needs `EstablishmentInputFile` and `ClimateConfigFile`. |
 | `EstablishmentInputFile` | with `Climate` | file | **v3.0.** Section 11. |

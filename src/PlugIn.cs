@@ -369,6 +369,7 @@ namespace Landis.Extension.Succession.Density
             if (TryGetParameter(Names.SeedlingInputFile, out seedlingFile))
                 SeedlingCohorts.Initialize(ModelCore, seedlingFile.Value, (int)(ModelCore.GenerateUniform() * int.MaxValue));
             InitializeSeedProduction();
+            InitializeSeedRelease();
             DroughtMortalityLink.Initialize();   // drought multiplier on background mortality, if the mortality file turns it on
 
             // Initialize Reproduction routines:
@@ -613,6 +614,27 @@ namespace Landis.Extension.Succession.Density
                     throw new System.Exception(string.Format("{0} TreeSize does not support serotinous species ({1}): serotiny counts trees, not their size.", Names.SeedProduction, species.Name));
             seedsByTreeSize = true;
             ModelCore.UI.WriteLine("   Seed production: by tree size (TotalSeed is seeds per year for a mature tree of 25.4 cm DBH).");
+        }
+
+        /// <summary>
+        /// Reads SeedRelease: Center (default) starts every seed at the center of its cell; Cell
+        /// spreads the trees evenly over the cell. Only for DensitySeeding.
+        /// </summary>
+        private void InitializeSeedRelease()
+        {
+            Parameter<string> p;
+            bool overCell = false;
+            if (TryGetParameter(Names.SeedRelease, out p))
+            {
+                overCell = string.Equals(p.Value, "Cell", StringComparison.OrdinalIgnoreCase);
+                if (!overCell && !string.Equals(p.Value, "Center", StringComparison.OrdinalIgnoreCase))
+                    throw new System.Exception(string.Format("{0} must be Center or Cell, not \"{1}\".", Names.SeedRelease, p.Value));
+                if (overCell && !string.Equals(parameters["SeedingAlgorithm"].Value, "DensitySeeding", StringComparison.OrdinalIgnoreCase))
+                    throw new System.Exception(string.Format("{0} Cell needs SeedingAlgorithm DensitySeeding.", Names.SeedRelease));
+            }
+            Landis.Library.Succession.DensitySeeding.DensitySeedMap.ReleaseOverCell = overCell;
+            if (overCell)
+                ModelCore.UI.WriteLine("   Seed release: over the whole cell.");
         }
 
         /// <summary>This must be called after EcoregionPnET.Initialize() has been called</summary>
@@ -944,10 +966,12 @@ namespace Landis.Extension.Succession.Density
                 ReportPlantingClimateCheck();
             }
 
-            //  Reproduction has used the stems killed by disturbances since the last step
-            foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
-                if (sitecohorts[site] != null)
-                    sitecohorts[site].ClearDisturbanceKills();
+            //  Reproduction, which runs only in a succession step, has used the stems killed by
+            //  disturbances since the last one. In other years they must be kept.
+            if (isSuccessionTimestep)
+                foreach (ActiveSite site in PlugIn.ModelCore.Landscape)
+                    if (sitecohorts[site] != null)
+                        sitecohorts[site].ClearDisturbanceKills();
 
             if (DeadBiomass.Enabled)
                 DeadBiomassLog.Write(ModelCore.CurrentTime, sitesnagcohorts);

@@ -48,6 +48,7 @@ namespace Landis.Extension.Succession.Density
         public const string MortalityInputFile = "MortalityInputFile";           // optional: FVS-style mortality replaces NaturalMortality and self-thinning
         public const string SeedlingInputFile = "SeedlingInputFile";             // optional: seedling cohorts (trees below 2.54 cm as a number, not cohorts)
         public const string SeedProduction = "SeedProduction";                   // optional, DensitySeeding: Trees (default) or TreeSize
+        public const string SeedRelease = "SeedRelease";                         // optional, DensitySeeding: Center (default) or Cell, where in a cell seeds start
         public const string MortalityLog = "MortalityLog";                       // optional: None, Summary (default) or Cohort
         public const string MortalitySizeClasses = "MortalitySizeClasses";       // optional: yes or no (default), diameter classes in the mortality summary
         public const string EstablishmentDensityCap = "EstablishmentDensityCap"; // optional: Off or GSO3toGSO4 (default)
